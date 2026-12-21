@@ -1,0 +1,37 @@
+{
+  "name": "سجّل مع صدى",
+  "short_name": "سجّل مع صدى",
+  "description": "سجّل صوتك باللهجة المصرية وساعدنا نعلّم الذكاء الاصطناعي يتكلم مصري.",
+  "lang": "ar",
+  "dir": "rtl",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#d5dbe0",
+  "theme_color": "#0d0f11",
+  "categories": [
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

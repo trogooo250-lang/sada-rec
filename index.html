@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d0f11">
+<title>سجّل مع صدى</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#ffffff,#22262a);--ink:light-dark(#0d0f11,#f2f4f5);--mute:light-dark(#525b63,#9aa4ad);--line:light-dark(#b9c1c8,#363c42);--red:#e8251a;--soft:light-dark(#eef1f3,#2b3035);--ok:#1f8a4c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Arabic",Tahoma,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.2;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--panel);padding:0 18px;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.go{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}
+.note{font-size:13px;color:var(--mute)}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:#0d0f11;color:#f2f4f5}
+header .wrap{display:flex;align-items:center;gap:12px;min-height:60px}
+.logo{font-size:22px;font-weight:700;display:flex;align-items:center;gap:8px}
+.logo i{display:inline-flex;gap:3px;align-items:center}
+.logo i b{display:block;width:4px;background:var(--red);border-radius:2px}
+.prog{margin-inline-start:auto;font-size:13px;text-align:end}
+.bar{width:120px;height:8px;background:#ffffff33;border-radius:4px;overflow:hidden;margin-top:4px}
+.bar span{display:block;height:100%;background:var(--red);width:0}
+</style>
+<header><div class="wrap">
+  <div class="logo"><i><b style="height:10px"></b><b style="height:20px"></b><b style="height:13px"></b><b style="height:24px"></b></i>سجّل مع صدى</div>
+  <div class="prog"><span id="progTxt">0 من 60 دقيقة</span><div class="bar"><span id="progBar"></span></div></div>
+</div></header>
+
+<style>
+main{padding:20px 0 40px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px}
+.card h2{font-size:clamp(24px,6vw,32px);margin-bottom:8px}
+label.f{display:block;margin-top:14px;font-weight:500}
+input[type=text],select{width:100%;min-height:48px;border:1px solid var(--line);border-radius:12px;padding:0 12px;background:var(--soft);font-size:16px;margin-top:6px}
+.check{display:flex;gap:10px;align-items:flex-start;margin-top:14px}
+.check input{width:22px;height:22px;margin-top:3px;accent-color:var(--red);flex:none}
+.terms{background:var(--soft);border-radius:12px;padding:12px 16px;font-size:14px;margin-top:12px}
+.terms li{margin-bottom:6px}
+.err{color:var(--red);font-size:14px;min-height:1.4em;margin-top:8px}
+</style>
+<main><div class="wrap">
+
+<section id="consent" class="card hide">
+  <h2>أهلاً بيك</h2>
+  <p>التطبيق ده بيجمع تسجيلات صوت باللهجة المصرية علشان نعلّم موديل ذكاء اصطناعي يتكلم مصري طبيعي. هتقرا جمل قصيرة وتتكلم شوية بحرية، وكل جملة بتاخد ثواني.</p>
+  <label class="f" for="nick">اسمك أو اسم الشهرة</label>
+  <input type="text" id="nick" autocomplete="nickname">
+  <label class="f" for="gender">النوع</label>
+  <select id="gender"><option value="">اختار</option><option value="m">راجل</option><option value="f">ست</option></select>
+  <label class="f" for="ageGroup">السن</label>
+  <select id="ageGroup"><option value="">اختار</option><option value="18-25">18–25</option><option value="26-35">26–35</option><option value="36-50">36–50</option><option value="50+">أكبر من 50</option></select>
+  <label class="f" for="region">إنت من أنهي محافظة؟ (اللهجة بتفرق)</label>
+  <input type="text" id="region" placeholder="مثلاً: القاهرة، إسكندرية، المنيا">
+  <div class="terms"><b>هنستخدم صوتك إزاي:</b><ul>
+    <li>تسجيلاتك هتتستخدم في تدريب موديل أصوات مصري بتاع الشركة، ومش هتتنشر كما هي.</li>
+    <li>الموديل ممكن يطلّع أصوات جديدة متولّدة من مزج أصوات ناس كتير.</li>
+    <li>مش هنعمل صوت شبه صوتك إنت بالظبط ونستخدمه، إلا لو وافقت على كده بشكل منفصل.</li>
+    <li>من حقك تطلب مسح تسجيلاتك في أي وقت وإحنا نمسحها من بيانات التدريب.</li>
+  </ul></div>
+  <div class="check"><input type="checkbox" id="adult"><label for="adult">أنا عندي 18 سنة أو أكتر</label></div>
+  <div class="check"><input type="checkbox" id="agree"><label for="agree">موافق إن صوتي يتستخدم بالطريقة اللي فوق</label></div>
+  <div class="err" id="consentErr"></div>
+  <button class="go" id="startBtn" style="width:100%;margin-top:8px">يلا نبدأ</button>
+</section>
+
+<style>
+.modes{display:flex;gap:8px;margin-bottom:16px;overflow-x:auto}
+.modes button{flex:none}
+.modes button[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.prompt{font-size:clamp(24px,6.4vw,34px);font-weight:700;line-height:1.6;min-height:3.2em;margin:8px 0 4px}
+.kind{font-size:13px;color:var(--mute)}
+.rec{display:grid;place-items:center;margin:18px 0 6px}
+#recBtn{width:96px;height:96px;border-radius:50%;background:var(--red);border:0;color:#fff;font-size:15px;font-weight:700;box-shadow:0 0 0 0 #e8251a66;transition:box-shadow .2s}
+#recBtn.on{box-shadow:0 0 0 14px #e8251a33;background:#0d0f11}
+.meter{height:10px;background:var(--soft);border-radius:5px;overflow:hidden;margin-top:14px}
+.meter span{display:block;height:100%;width:0;background:var(--ok);transition:width .05s}
+.timer{text-align:center;font-size:14px;color:var(--mute);margin-top:6px;min-height:1.6em}
+.after{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.after button{flex:1 1 140px}
+.status{font-size:14px;min-height:1.6em;margin-top:10px}
+.status.bad{color:var(--red)}.status.good{color:var(--ok)}
+.nav{display:flex;justify-content:space-between;gap:8px;margin-top:10px}
+.done{display:inline-block;font-size:12px;border-radius:20px;padding:1px 10px;background:var(--ok);color:#fff;margin-inline-start:8px;vertical-align:middle}
+.tips{font-size:14px;color:var(--mute)}
+.tips li{margin-bottom:4px}
+</style>
+<section id="studio" class="hide">
+  <div class="modes" role="group" aria-label="نوع التسجيل">
+    <button aria-pressed="true" data-mode="read">اقرا جمل</button>
+    <button aria-pressed="false" data-mode="free">اتكلم بحرية</button>
+    <button aria-pressed="false" data-mode="list">تسجيلاتي</button>
+  </div>
+
+  <div class="card" id="recCard">
+    <div class="kind" id="kindTxt"></div>
+    <div class="prompt" id="promptTxt"></div>
+    <div class="rec"><button id="recBtn" aria-label="ابدأ التسجيل">سجّل</button></div>
+    <div class="meter" aria-hidden="true"><span id="lvl"></span></div>
+    <div class="timer" id="timer"></div>
+    <audio id="player" controls class="hide" style="width:100%;margin-top:10px"></audio>
+    <div class="after hide" id="after">
+      <button class="go" id="saveBtn">احفظ والجاية ←</button>
+      <button id="retakeBtn">سجّل تاني</button>
+    </div>
+    <div class="status" id="status"></div>
+    <div class="nav"><button id="prevBtn">→ السابقة</button><button id="skipBtn">فوّت ←</button></div>
+  </div>
+
+  <div class="card" id="tipsCard">
+    <b>علشان التسجيل يطلع حلو:</b>
+    <ul class="tips">
+      <li>اقعد في أهدى مكان في البيت. الأوضة اللي فيها سجاد ودولاب هدوم أحسن من المطبخ والحمام.</li>
+      <li>خلّي الموبايل على بعد شبر من بُقّك.</li>
+      <li>اقرا بطريقتك الطبيعية، زي ما بتكلم صاحبك. مش لازم تكون مذيع.</li>
+      <li>لو الجملة فيها كلمة مش بتقولها، قولها بالطريقة اللي إنت بتقولها.</li>
+    </ul>
+  </div>
+
+  <div class="card hide" id="listCard">
+    <h2 style="font-size:24px">تسجيلاتك</h2>
+    <p id="listSummary"></p>
+    <div class="after">
+      <button class="go" id="shareBtn">ابعت التسجيلات</button>
+      <button id="dlBtn">نزّلها ملف</button>
+    </div>
+    <p class="note">التسجيلات محفوظة على موبايلك بس لحد ما تبعتها. ابعتها على واتساب أو درايف للشخص اللي بعتلك التطبيق.</p>
+    <div class="status" id="listStatus"></div>
+    <details style="margin-top:14px"><summary>إعدادات</summary>
+      <p class="note">مسح كل حاجة بيمسح التسجيلات والبيانات من الموبايل ده.</p>
+      <button id="wipeBtn">امسح كل التسجيلات</button>
+      <span id="wipeConfirm" class="hide"><button id="wipeYes" class="go">أيوه امسح</button> <button id="wipeNo">لأ</button></span>
+    </details>
+  </div>
+</section>
+
+</div></main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+
+// ---------- النصوص ----------
+const SENTENCES = [
+  'صباح الخير يا جماعة، عاملين إيه النهارده؟',
+  'أنا لسه صاحي من النوم ومش فاهم حاجة خالص.',
+  'هو إنت ليه كل ما أكلّمك تقولّي مشغول؟',
+  'يا بني الموضوع مش مستاهل كل الزعل ده.',
+  'الجو النهارده حر موت، أنا هموت من الحر.',
+  'استنى بس، خليني أفكّر شوية وأرجعلك.',
+  'إيه ده؟! إنت بتهزّر صح؟',
+  'والله العظيم ما كنت أعرف إن ده هيحصل.',
+  'الأكل ده تحفة، مين اللي عامله؟',
+  'هات الشاي وتعالى نقعد في البلكونة.',
+  'المترو كان زحمة جداً والتكييف بايظ.',
+  'أنا عايز أشتري عربية بس الأسعار نار.',
+  'خلّي بالك من نفسك وطمّنّي لما توصل.',
+  'يا ساتر يا رب، هو في إيه على الصبح؟',
+  'بكره إن شاء الله هعدّي عليك الساعة تمانية.',
+  'الحساب كان ميتين وخمسة وسبعين جنيه بس.',
+  'رقمي زيرو عشرة، تلاتة سبعة، اتنين تمانية.',
+  'أنا مش هقدر آجي، عندي شغل لحد بالليل.',
+  'ماما بتقولّك متتأخرش على الغدا.',
+  'الواد ده دمه خفيف جداً، بيضحّكني على طول.',
+  'إنت شفت الماتش امبارح؟ كان جامد فشخ.',
+  'لو سمحت، المحطة الجاية فين؟',
+  'مفيش مشكلة خالص، اعتبره حصل.',
+  'يا عم سيبك منه، ده واحد رغّاي.',
+  'أنا زهقت من القعدة في البيت، تعالى نخرج.',
+  'هو الموبايل ده بكام؟ ده غالي أوي!',
+  'شكراً جداً، تعبتك معايا والله.',
+  'خلاص اتفقنا، نتقابل قدام السينما.',
+  'هي الحاجة دي بتتعمل إزاي أصلاً؟',
+  'أنا آسف، مكانش قصدي أزعّلك.',
+  'الامتحان كان صعب بس الحمد لله عدّى.',
+  'إحنا في رمضان بنتجمّع كلنا عند جدتي.',
+  'افتح الشباك شوية، الأوضة مكتومة.',
+  'يا خبر أبيض! إنت جيت إمتى؟',
+  'أنا شايف إن الفكرة دي حلوة بس محتاجة وقت.',
+  'هو فيه حد هنا فاهم في الكمبيوتر؟',
+  'متقلقش، كله هيبقى تمام إن شاء الله.',
+  'الشغلانة دي مش بتاعتي، روح لحد تاني.',
+  'إنت بتتكلم جد؟ طب وبعدين؟',
+  'سلّملي على الحاج وقولّه إني هكلّمه.'
+];
+const TOPICS = [
+  'احكي عن يومك امبارح من أول ما صحيت.',
+  'إيه أكتر أكلة بتحبها، وبتتعمل إزاي؟',
+  'احكي موقف حصلك وضحّكك جداً.',
+  'لو معاك مليون جنيه، هتعمل بيهم إيه؟',
+  'اوصف الشارع أو الحتة اللي إنت ساكن فيها.',
+  'احكي عن أحسن رحلة أو خروجة طلعتها.',
+  'إيه أكتر حاجة بتضايقك في المواصلات؟',
+  'احكي عن واحد من صحابك القدام.'
+];
+const TARGET_MIN = 60;
+
+// ---------- التخزين على الجهاز ----------
+let db = null;
+const openDB = () => new Promise(res => {
+  try {
+    const r = indexedDB.open('sada-rec', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('clips', {keyPath: 'id'});
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => res(null);
+  } catch (e) { res(null); }
+});
+const memClips = new Map();
+const dbPut = clip => new Promise(res => { if (!db) { memClips.set(clip.id, clip); return res(); } const t = db.transaction('clips', 'readwrite'); t.objectStore('clips').put(clip); t.oncomplete = res; t.onerror = res; });
+const dbAll = () => new Promise(res => { if (!db) return res([...memClips.values()]); const q = db.transaction('clips').objectStore('clips').getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); });
+const dbClear = () => new Promise(res => { memClips.clear(); if (!db) return res(); const t = db.transaction('clips', 'readwrite'); t.objectStore('clips').clear(); t.oncomplete = res; t.onerror = res; });
+
+const store = {get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
+
+// ---------- الحالة ----------
+let speaker = store.get('sada-speaker');
+let mode = 'read', idx = {read: 0, free: 0};
+let clips = new Map();
+let current = null; // {wav, dur}
+
+const totalSec = () => [...clips.values()].reduce((s, c) => s + c.dur, 0);
+const showProgress = () => {
+  const m = totalSec() / 60;
+  $('progTxt').textContent = (m < 10 ? m.toFixed(1) : Math.round(m)) + ' من ' + TARGET_MIN + ' دقيقة';
+  $('progBar').style.width = Math.min(100, m / TARGET_MIN * 100) + '%';
+};
+const keyOf = () => mode + '-' + String(idx[mode]).padStart(3, '0');
+const listOf = () => mode === 'read' ? SENTENCES : TOPICS;
+
+const showPrompt = () => {
+  const list = listOf(), i = idx[mode];
+  $('kindTxt').textContent = mode === 'read' ? `جملة ${i + 1} من ${list.length} — اقراها بصوت عالي` : `موضوع ${i + 1} من ${list.length} — اتكلم دقيقة أو اتنين على راحتك`;
+  $('promptTxt').textContent = list[i];
+  if (clips.has(keyOf())) { const s = document.createElement('span'); s.className = 'done'; s.textContent = 'اتسجّلت'; $('promptTxt').appendChild(s); }
+  $('prevBtn').disabled = i === 0;
+  resetTake();
+};
+const resetTake = () => { current = null; $('player').classList.add('hide'); $('after').classList.add('hide'); setStatus(''); $('timer').textContent = ''; };
+const setStatus = (t, cls) => { const s = $('status'); s.textContent = t; s.className = 'status' + (cls ? ' ' + cls : ''); };
+
+const setMode = m => {
+  mode = m;
+  document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m));
+  const isList = m === 'list';
+  $('recCard').classList.toggle('hide', isList); $('tipsCard').classList.toggle('hide', isList); $('listCard').classList.toggle('hide', !isList);
+  if (isList) drawList(); else showPrompt();
+};
+document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { if (!recording) setMode(b.dataset.mode); }));
+
+// ---------- الموافقة ----------
+const boot = async () => {
+  db = await openDB();
+  (await dbAll()).forEach(c => clips.set(c.id, c));
+  showProgress();
+  if (speaker) { $('studio').classList.remove('hide'); const firstOpen = SENTENCES.findIndex((_, i) => !clips.has('read-' + String(i).padStart(3, '0'))); idx.read = firstOpen < 0 ? 0 : firstOpen; setMode('read'); }
+  else $('consent').classList.remove('hide');
+};
+$('startBtn').addEventListener('click', () => {
+  const nick = $('nick').value.trim();
+  if (!nick) return void ($('consentErr').textContent = 'اكتب اسمك الأول.');
+  if (!$('adult').checked) return void ($('consentErr').textContent = 'التطبيق ده للي عندهم 18 سنة أو أكتر بس.');
+  if (!$('agree').checked) return void ($('consentErr').textContent = 'لازم توافق على استخدام الصوت علشان تكمّل.');
+  speaker = {id: 'spk-' + Math.random().toString(36).slice(2, 8), nick, gender: $('gender').value, age_group: $('ageGroup').value, region: $('region').value.trim(), consent: true, consent_version: 1, consent_at: new Date().toISOString(), adult_confirmed: true};
+  store.set('sada-speaker', speaker);
+  $('consent').classList.add('hide'); $('studio').classList.remove('hide'); setMode('read');
+});
+
+// ---------- التسجيل ----------
+let recording = false, mr = null, chunks = [], stream = null, actx = null, analyser = null, raf = 0, t0 = 0, peakSeen = 0;
+const MAX_SEC = {read: 20, free: 180};
+
+const meterLoop = () => {
+  const buf = new Float32Array(analyser.fftSize);
+  const tick = () => {
+    analyser.getFloatTimeDomainData(buf);
+    let pk = 0, sum = 0; for (const v of buf) { const a = Math.abs(v); if (a > pk) pk = a; sum += v * v; }
+    peakSeen = Math.max(peakSeen, pk);
+    const rms = Math.sqrt(sum / buf.length);
+    $('lvl').style.width = Math.min(100, rms * 400) + '%';
+    $('lvl').style.background = pk > 0.98 ? 'var(--red)' : 'var(--ok)';
+    const s = (performance.now() - t0) / 1000;
+    $('timer').textContent = s.toFixed(1) + ' ثانية';
+    if (s > MAX_SEC[mode]) stopRec();
+    raf = requestAnimationFrame(tick);
+  };
+  tick();
+};
+
+const startRec = async () => {
+  resetTake();
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1}});
+  } catch (e) {
+    setStatus('مقدرتش أفتح الميكروفون. اسمح للتطبيق بالميكروفون من إعدادات المتصفح.', 'bad'); return;
+  }
+  actx = new (window.AudioContext || window.webkitAudioContext)();
+  const src = actx.createMediaStreamSource(stream); analyser = actx.createAnalyser(); analyser.fftSize = 2048; src.connect(analyser);
+  chunks = []; peakSeen = 0;
+  try { mr = new MediaRecorder(stream); } catch (e) { setStatus('الجهاز ده مش بيدعم التسجيل. جرّب Chrome.', 'bad'); cleanup(); return; }
+  mr.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  mr.onstop = finishRec;
+  mr.start();
+  recording = true; t0 = performance.now();
+  $('recBtn').classList.add('on'); $('recBtn').textContent = 'وقّف'; $('recBtn').setAttribute('aria-label', 'وقّف التسجيل');
+  $('prevBtn').disabled = $('skipBtn').disabled = true;
+  meterLoop();
+};
+const stopRec = () => { if (!recording) return; recording = false; cancelAnimationFrame(raf); try { mr.stop(); } catch (e) {} };
+const cleanup = () => { stream?.getTracks().forEach(t => t.stop()); try { actx?.close(); } catch (e) {} $('lvl').style.width = '0'; $('recBtn').classList.remove('on'); $('recBtn').textContent = 'سجّل'; $('recBtn').setAttribute('aria-label', 'ابدأ التسجيل'); $('prevBtn').disabled = idx[mode] === 0; $('skipBtn').disabled = false; };
+
+const finishRec = async () => {
+  const blob = new Blob(chunks, {type: mr.mimeType || 'audio/webm'});
+  const rate = actx.sampleRate;
+  cleanup();
+  let buf;
+  try { const dc = new (window.AudioContext || window.webkitAudioContext)({sampleRate: rate}); buf = await dc.decodeAudioData(await blob.arrayBuffer()); dc.close?.(); }
+  catch (e) { setStatus('حصلت مشكلة في قراية التسجيل، جرّب تاني.', 'bad'); return; }
+  const data = buf.getChannelData(0);
+  const trimmed = trim(data, buf.sampleRate);
+  const dur = trimmed.length / buf.sampleRate;
+  let pk = 0, sum = 0; for (const v of trimmed) { const a = Math.abs(v); if (a > pk) pk = a; sum += v * v; }
+  const rms = Math.sqrt(sum / Math.max(1, trimmed.length));
+  current = {wav: toWav(trimmed, buf.sampleRate), dur, rate: buf.sampleRate, peak: pk, rms};
+  $('player').src = URL.createObjectURL(new Blob([current.wav], {type: 'audio/wav'}));
+  $('player').classList.remove('hide'); $('after').classList.remove('hide');
+  $('timer').textContent = dur.toFixed(1) + ' ثانية';
+  if (dur < (mode === 'read' ? 1 : 10)) setStatus(mode === 'read' ? 'التسجيل قصير أوي. سجّل الجملة كلها.' : 'اتكلم شوية أكتر، على الأقل ربع دقيقة.', 'bad');
+  else if (pk > 0.98) setStatus('الصوت عالي أوي ومقطّع. بعّد الموبايل شوية وسجّل تاني.', 'bad');
+  else if (rms < 0.01) setStatus('الصوت واطي. قرّب الموبايل شوية أو اتكلم أعلى.', 'bad');
+  else setStatus('تمام! اسمع التسجيل، ولو عاجبك احفظه.', 'good');
+};
+
+// يشيل السكوت من الأول والآخر ويسيب نص ثانية
+const trim = (d, sr) => {
+  const win = Math.round(sr * 0.02), th = 0.015; let a = 0, b = d.length;
+  const loud = i => { let s = 0; for (let j = i; j < Math.min(d.length, i + win); j++) s += d[j] * d[j]; return Math.sqrt(s / win) > th; };
+  while (a < d.length && !loud(a)) a += win;
+  while (b > a && !loud(Math.max(0, b - win))) b -= win;
+  const pad = Math.round(sr * 0.3);
+  return d.subarray(Math.max(0, a - pad), Math.min(d.length, b + pad));
+};
+
+const toWav = (d, sr) => {
+  const n = d.length, ab = new ArrayBuffer(44 + n * 2), v = new DataView(ab);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, d[i])) * 0x7fff, true);
+  return new Uint8Array(ab);
+};
+
+$('recBtn').addEventListener('click', () => recording ? stopRec() : startRec());
+$('retakeBtn').addEventListener('click', () => startRec());
+$('saveBtn').addEventListener('click', async () => {
+  if (!current) return;
+  const clip = {id: keyOf(), kind: mode, index: idx[mode], text: listOf()[idx[mode]], wav: current.wav, dur: current.dur, rate: current.rate, peak: current.peak, rms: current.rms, ts: new Date().toISOString()};
+  await dbPut(clip); clips.set(clip.id, clip); showProgress();
+  next();
+});
+const next = () => { const list = listOf(); idx[mode] = (idx[mode] + 1) % list.length; showPrompt(); };
+$('skipBtn').addEventListener('click', next);
+$('prevBtn').addEventListener('click', () => { if (idx[mode] > 0) { idx[mode]--; showPrompt(); } });
+
+// ---------- القايمة والتصدير ----------
+const drawList = () => {
+  const all = [...clips.values()];
+  const r = all.filter(c => c.kind === 'read').length, f = all.filter(c => c.kind === 'free').length;
+  $('listSummary').textContent = all.length ? `سجّلت ${r} جملة و${f} موضوع حر، يعني حوالي ${(totalSec() / 60).toFixed(1)} دقيقة. شكراً جداً!` : 'لسه مفيش تسجيلات.';
+  $('shareBtn').disabled = $('dlBtn').disabled = !all.length;
+};
+
+// ZIP بسيط من غير ضغط (ملفات الصوت مش بتتضغط كتير أصلاً)
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u => { let c = 0xffffffff; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+const makeZip = files => {
+  const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), data = f.data, crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+    parts.push(new Uint8Array(h.buffer), name, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+    central.push(new Uint8Array(c.buffer), name);
+    off += 30 + name.length + data.length;
+  }
+  const cSize = central.reduce((s, p) => s + p.length, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cSize, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...central, new Uint8Array(e.buffer)], {type: 'application/zip'});
+};
+const csvCell = s => '"' + String(s).replace(/"/g, '""') + '"';
+const buildZip = () => {
+  const enc = new TextEncoder(), all = [...clips.values()].sort((a, b) => a.id.localeCompare(b.id));
+  const rows = ['file,kind,text,duration_sec,sample_rate,peak,rms,recorded_at'];
+  const files = all.map(c => { const fn = `wavs/${speaker.id}_${c.id}.wav`; rows.push([fn, c.kind, csvCell(c.text), c.dur.toFixed(2), c.rate, c.peak.toFixed(3), c.rms.toFixed(4), c.ts].join(',')); return {name: fn, data: c.wav}; });
+  files.unshift({name: 'speaker.json', data: enc.encode(JSON.stringify(speaker, null, 2))}, {name: 'metadata.csv', data: enc.encode('\ufeff' + rows.join('\n'))});
+  return {blob: makeZip(files), name: `sada_${speaker.id}.zip`};
+};
+const downloadZip = () => { const {blob, name} = buildZip(); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); $('listStatus').textContent = 'الملف نزل في التنزيلات. ابعته للي طلب منك التسجيلات.'; };
+$('dlBtn').addEventListener('click', downloadZip);
+$('shareBtn').addEventListener('click', async () => {
+  const {blob, name} = buildZip();
+  const file = new File([blob], name, {type: 'application/zip'});
+  if (navigator.canShare?.({files: [file]})) {
+    try { await navigator.share({files: [file], title: 'تسجيلاتي لصدى'}); $('listStatus').textContent = 'تمام، شكراً!'; return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  downloadZip();
+});
+$('wipeBtn').addEventListener('click', () => { $('wipeBtn').classList.add('hide'); $('wipeConfirm').classList.remove('hide'); });
+$('wipeNo').addEventListener('click', () => { $('wipeBtn').classList.remove('hide'); $('wipeConfirm').classList.add('hide'); });
+$('wipeYes').addEventListener('click', async () => { await dbClear(); clips.clear(); showProgress(); drawList(); $('wipeBtn').classList.remove('hide'); $('wipeConfirm').classList.add('hide'); $('listStatus').textContent = 'اتمسح كل حاجة.'; });
+
+boot();
+}
+</script>
+<script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
+</body>
+</html>
