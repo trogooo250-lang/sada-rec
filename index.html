@@ -63,8 +63,8 @@ input[type=text],select{width:100%;min-height:48px;border:1px solid var(--line);
   <p>التطبيق ده بيجمع تسجيلات صوت باللهجة المصرية علشان نعلّم موديل ذكاء اصطناعي يتكلم مصري طبيعي. هتقرا جمل قصيرة وتتكلم شوية بحرية، وكل جملة بتاخد ثواني.</p>
   <label class="f" for="who">إنت مين في القهوة؟</label>
   <select id="who"><option value="">ضيف (تدريب بس)</option></select>
-  <label class="f" for="code">كود الفريق (لو إنت من الشلة)</label>
-  <input type="text" id="code" autocomplete="off">
+  <label class="f hide" for="code">كود الفريق</label>
+  <input type="hidden" id="code">
   <label class="f" for="nick">اسمك أو اسم الشهرة</label>
   <input type="text" id="nick" autocomplete="nickname">
   <label class="f" for="gender">النوع</label>
@@ -74,6 +74,7 @@ input[type=text],select{width:100%;min-height:48px;border:1px solid var(--line);
   <label class="f" for="region">إنت من أنهي محافظة؟ (اللهجة بتفرق)</label>
   <input type="text" id="region" placeholder="مثلاً: القاهرة، إسكندرية، المنيا">
   <div class="terms"><b>هنستخدم صوتك إزاي:</b><ul>
+    <li>لو فاتح من لينك الفريق: أول ما تدوس «احفظ»، التسجيل بيتبعت لوحده لصاحب القناة (على Google Drive بتاعه). واللي سجلته قبل كده على الموبايل هيتبعت كمان.</li>
     <li><b>لو إنت من شخصيات القناة:</b> صوتك في جمل الحلقة والتعريف هيتنشر في الفيديوهات مع الشخصية الكرتونية.</li>
     <li>تسجيلات التدريب بتتستخدم في تدريب موديل أصوات مصري، ومش بتتنشر كما هي.</li>
     <li>الموديل ممكن يطلّع أصوات جديدة متولّدة من مزج أصوات ناس كتير.</li>
@@ -150,7 +151,7 @@ input[type=text],select{width:100%;min-height:48px;border:1px solid var(--line);
       <button class="go" id="shareBtn">ابعت التسجيلات</button>
       <button id="dlBtn">نزّلها ملف</button>
     </div>
-    <p class="note">التسجيلات محفوظة على موبايلك بس لحد ما تبعتها. ابعتها على واتساب أو درايف للشخص اللي بعتلك التطبيق.</p>
+    <p class="note">لو فاتح من لينك الفريق، التسجيلات بتتبعت لوحدها. لو لأ، ابعتها واتساب للي بعتلك التطبيق.</p>
     <div class="status" id="listStatus"></div>
     <details style="margin-top:14px"><summary>إعدادات</summary>
       <p class="note">مسح كل حاجة بيمسح التسجيلات والبيانات من الموبايل ده.</p>
@@ -221,7 +222,11 @@ const TOPICS = [
 ];
 const TARGET_MIN = 60;
 // لينك Google Apps Script (سيبه فاضي = الإرسال بملف ZIP)
-const UPLOAD_URL = '';
+const UPLOAD_URL = 'https://script.google.com/macros/s/AKfycbwpKf02MNF9qFrCGrriHghh_uP0__mPsqvfn8gko5mjjnqJzU3zce_83ZV9qXeWPjkMow/exec';
+const teamCode = () => { try { return localStorage.getItem('sada-code') || ''; } catch (e) { return ''; } };
+let linkCode = new URLSearchParams(location.search).get('k') || '';
+if (linkCode) { try { localStorage.setItem('sada-code', linkCode); } catch (e) {} }
+const code = () => linkCode || teamCode() || speaker?.code || '';
 let script = {episode: 'HS_E01', characters: [], lines: []};
 const isChar = () => !!speaker?.character;
 const epList = () => [
@@ -229,15 +234,33 @@ const epList = () => [
   ...script.lines.filter(l => l.who === speaker.character).map(l => ({id: script.episode + '_' + l.scene, text: l.text, note: [l.to && 'بتكلم: ' + l.to, l.mood && 'الإحساس: ' + l.mood, l.note].filter(Boolean).join(' | ')}))];
 const fileName = c => `${c.kind === 'ep' ? (c.item === 'intro' ? 'HS_intro' : c.item) + '_' + c.who : c.kind + '_' + String(c.index).padStart(3, '0')}__${speaker.id}.wav`;
 const send = async c => {
-  if (!UPLOAD_URL || !speaker.code) return false;
+  if (!UPLOAD_URL || !code()) return false;
   const data = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result.split(',')[1]); f.readAsDataURL(new Blob([c.wav])); });
-  const {code, ...meta} = speaker;
+  const {code: _old, ...meta} = speaker;
   try {
-    const j = await (await fetch(UPLOAD_URL, {method: 'POST', body: JSON.stringify({code, name: fileName(c), data, meta: {...meta, text: c.text, recorded_at: c.ts}})})).json();
+    const j = await (await fetch(UPLOAD_URL, {method: 'POST', body: JSON.stringify({code: code(), name: fileName(c), data, meta: {...meta, text: c.text, recorded_at: c.ts}})})).json();
     if (!j.ok) return false;
-    c.sent = true; await dbPut(c); return true;
+    c.sent = true; if (clips.get(c.id) === c) await dbPut(c); return true;
   } catch (e) { return false; }
 };
+// يبعت أي تسجيل لسه ما وصلش (بعد الحفظ، وعند فتح التطبيق، ولما النت يرجع)
+let flushing = false, again = false;
+const flush = async () => {
+  if (!speaker || speaker.consent_version < 3 || !code()) return;
+  if (flushing) { again = true; return; }
+  flushing = true;
+  do {
+    again = false;
+    const todo = [...clips.values()].filter(c => !c.sent);
+    if (!todo.length) break;
+    setStatus('بيتبعت…');
+    let bad = 0; for (const c of todo) if (!await send(c)) bad++;
+    setStatus(bad ? 'لسه ما وصلش. هيتبعت لوحده لما تفتح التطبيق والنت شغال.' : 'وصل ✅', bad ? 'bad' : 'good');
+    if (mode === 'list') { $('listStatus').textContent = bad ? `${bad} لسه ما وصلوش.` : 'كله وصل ✅'; drawList(); }
+  } while (again);
+  flushing = false;
+};
+addEventListener('online', () => flush());
 
 // ---------- التخزين على الجهاز ----------
 let db = null;
@@ -304,8 +327,11 @@ const boot = async () => {
   db = await openDB();
   (await dbAll()).forEach(c => clips.set(c.id, c));
   showProgress();
-  if (speaker?.consent_version >= 2) enter();
-  else $('consent').classList.remove('hide');
+  if (speaker?.consent_version >= 3) enter();
+  else {
+    if (speaker) { $('nick').value = speaker.nick || ''; $('who').value = speaker.character || ''; $('gender').value = speaker.gender || ''; $('ageGroup').value = speaker.age_group || ''; $('region').value = speaker.region || ''; }
+    $('consent').classList.remove('hide');
+  }
 };
 const enter = () => {
   $('consent').classList.add('hide'); $('studio').classList.remove('hide');
@@ -313,6 +339,7 @@ const enter = () => {
   document.querySelectorAll('[data-mode=read],[data-mode=free]').forEach(x => x.classList.toggle('hide', !speaker.consent));
   const open = SENTENCES.findIndex((_, i) => !clips.has('read-' + String(i).padStart(3, '0'))); idx.read = open < 0 ? 0 : open;
   setMode(isChar() ? 'ep' : 'read');
+  flush();
 };
 $('startBtn').addEventListener('click', () => {
   const nick = $('nick').value.trim();
@@ -321,7 +348,7 @@ $('startBtn').addEventListener('click', () => {
   const who = $('who').value;
   if (who && !$('publish').checked) return void ($('consentErr').textContent = 'علشان تسجل دور في القناة لازم توافق على النشر.');
   if (!who && !$('agree').checked) return void ($('consentErr').textContent = 'لازم توافق على استخدام الصوت علشان تكمّل.');
-  speaker = {id: speaker?.id || 'spk-' + Math.random().toString(36).slice(2, 8), nick, character: who, character_name: who ? $('who').selectedOptions[0].text : '', code: $('code').value.trim(), publish_consent: !!who && $('publish').checked, gender: $('gender').value, age_group: $('ageGroup').value, region: $('region').value.trim(), consent: $('agree').checked, consent_version: 2, consent_at: new Date().toISOString(), adult_confirmed: true};
+  speaker = {id: speaker?.id || 'spk-' + Math.random().toString(36).slice(2, 8), nick, character: who, character_name: who ? $('who').selectedOptions[0].text : '', code: $('code').value.trim(), publish_consent: !!who && $('publish').checked, gender: $('gender').value, age_group: $('ageGroup').value, region: $('region').value.trim(), consent: $('agree').checked, consent_version: 3, consent_at: new Date().toISOString(), adult_confirmed: true};
   store.set('sada-speaker', speaker);
   enter();
 });
@@ -416,7 +443,7 @@ $('saveBtn').addEventListener('click', async () => {
   if (!current) return;
   const clip = {id: keyOf(), kind: mode, index: idx[mode], text: listOf()[idx[mode]], wav: current.wav, dur: current.dur, rate: current.rate, peak: current.peak, rms: current.rms, ts: new Date().toISOString(), item: mode === 'ep' ? epList()[idx.ep].id : '', who: speaker.character};
   await dbPut(clip); clips.set(clip.id, clip); showProgress();
-  next(); send(clip);
+  next(); flush();
 });
 const next = () => { const list = listOf(); idx[mode] = (idx[mode] + 1) % list.length; showPrompt(); };
 $('skipBtn').addEventListener('click', next);
@@ -435,7 +462,7 @@ const drawList = () => {
     const row = document.createElement('div'), t = document.createElement('div'), au = document.createElement('audio');
     row.style.cssText = 'border-top:1px solid var(--line);padding:10px 0';
     const label = c.kind !== 'ep' ? '' : c.item === 'intro' ? 'التعريف: ' : 'مشهد ' + c.item.split('_').pop() + ': ';
-    t.textContent = label + c.text; t.style.marginBottom = '6px';
+    t.textContent = (c.sent ? '✅ وصلت | ' : '') + label + c.text; t.style.marginBottom = '6px';
     au.controls = true; au.style.width = '100%';
     au.src = URL.createObjectURL(new Blob([c.wav], {type: 'audio/wav'}));
     au.onplay = () => box.querySelectorAll('audio').forEach(o => { if (o !== au) o.pause(); });
@@ -487,10 +514,10 @@ const buildZip = () => {
 const downloadZip = () => { const {blob, name} = buildZip(); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); $('listStatus').textContent = 'الملف نزل في التنزيلات. ابعته للي طلب منك التسجيلات.'; };
 $('dlBtn').addEventListener('click', downloadZip);
 $('shareBtn').addEventListener('click', async () => {
-  if (UPLOAD_URL && speaker.code) {
+  if (UPLOAD_URL && code()) {
     $('listStatus').textContent = 'ببعت…';
     let bad = 0; for (const c of clips.values()) if (!c.sent && !await send(c)) bad++;
-    $('listStatus').textContent = bad ? `${bad} تسجيل ما اتبعتش. اتأكد من الكود والنت وجرّب تاني.` : 'كله وصل، شكراً!';
+    $('listStatus').textContent = bad ? `${bad} تسجيل ما اتبعتش. اتأكد من النت وجرّب تاني.` : 'كله وصل، شكراً!';
     return;
   }
   const {blob, name} = buildZip();
