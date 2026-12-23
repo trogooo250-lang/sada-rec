@@ -126,7 +126,7 @@ input[type=text],select{width:100%;min-height:48px;border:1px solid var(--line);
     <div class="timer" id="timer"></div>
     <audio id="player" controls class="hide" style="width:100%;margin-top:10px"></audio>
     <div class="after hide" id="after">
-      <button class="go" id="saveBtn">احفظ والجاية ←</button>
+      <button class="go" id="saveBtn">اللي بعده ←</button>
       <button id="retakeBtn">سجّل تاني</button>
     </div>
     <div class="status" id="status"></div>
@@ -415,7 +415,9 @@ const finishRec = async () => {
   if (dur < (mode === 'free' ? 10 : 0.5)) setStatus(mode !== 'free' ? 'التسجيل قصير أوي. سجّل الجملة كلها.' : 'اتكلم شوية أكتر، على الأقل ربع دقيقة.', 'bad');
   else if (pk > 0.98) setStatus('الصوت عالي أوي ومقطّع. بعّد الموبايل شوية وسجّل تاني.', 'bad');
   else if (rms < 0.01) setStatus('الصوت واطي. قرّب الموبايل شوية أو اتكلم أعلى.', 'bad');
-  else setStatus('تمام! اسمع التسجيل، ولو عاجبك احفظه.', 'good');
+  else setStatus('اتحفظ ✅ اسمعه، ولو مش عاجبك دوس «سجّل تاني».', 'good');
+  $('saveBtn').classList.toggle('hide', dur < 1);
+  if (dur >= 1) { await saveClip(); flush(); }
 };
 
 // يشيل السكوت من الأول والآخر ويسيب نص ثانية
@@ -439,12 +441,11 @@ const toWav = (d, sr) => {
 
 $('recBtn').addEventListener('click', () => recording ? stopRec() : startRec());
 $('retakeBtn').addEventListener('click', () => startRec());
-$('saveBtn').addEventListener('click', async () => {
-  if (!current) return;
+const saveClip = async () => {
   const clip = {id: keyOf(), kind: mode, index: idx[mode], text: listOf()[idx[mode]], wav: current.wav, dur: current.dur, rate: current.rate, peak: current.peak, rms: current.rms, ts: new Date().toISOString(), item: mode === 'ep' ? epList()[idx.ep].id : '', who: speaker.character};
   await dbPut(clip); clips.set(clip.id, clip); showProgress();
-  next(); flush();
-});
+};
+$('saveBtn').addEventListener('click', () => next());
 const next = () => { const list = listOf(); idx[mode] = (idx[mode] + 1) % list.length; showPrompt(); };
 $('skipBtn').addEventListener('click', next);
 $('prevBtn').addEventListener('click', () => { if (idx[mode] > 0) { idx[mode]--; showPrompt(); } });
@@ -458,10 +459,10 @@ const drawList = () => {
   const box = $('clipList');
   box.querySelectorAll('audio').forEach(a => URL.revokeObjectURL(a.src));
   box.textContent = '';
-  all.sort((a, b) => a.id.localeCompare(b.id)).forEach(c => {
+  all.sort((a, b) => b.ts.localeCompare(a.ts)).forEach(c => {
     const row = document.createElement('div'), t = document.createElement('div'), au = document.createElement('audio');
     row.style.cssText = 'border-top:1px solid var(--line);padding:10px 0';
-    const label = c.kind !== 'ep' ? '' : c.item === 'intro' ? 'التعريف: ' : 'مشهد ' + c.item.split('_').pop() + ': ';
+    const label = c.kind === 'free' ? 'كلام حر: ' : c.kind !== 'ep' ? 'جملة: ' : c.item === 'intro' ? 'التعريف: ' : 'مشهد ' + c.item.split('_').pop() + ': ';
     t.textContent = (c.sent ? '✅ وصلت | ' : '') + label + c.text; t.style.marginBottom = '6px';
     au.controls = true; au.style.width = '100%';
     au.src = URL.createObjectURL(new Blob([c.wav], {type: 'audio/wav'}));
