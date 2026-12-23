@@ -145,6 +145,7 @@ input[type=text],select{width:100%;min-height:48px;border:1px solid var(--line);
   <div class="card hide" id="listCard">
     <h2 style="font-size:24px">تسجيلاتك</h2>
     <p id="listSummary"></p>
+    <div id="clipList"></div>
     <div class="after">
       <button class="go" id="shareBtn">ابعت التسجيلات</button>
       <button id="dlBtn">نزّلها ملف</button>
@@ -427,6 +428,19 @@ const drawList = () => {
   const r = all.filter(c => c.kind === 'read').length, f = all.filter(c => c.kind === 'free').length, ep = all.filter(c => c.kind === 'ep').length;
   $('listSummary').textContent = all.length ? `سجّلت ${ep} في الحلقة و${r} جملة و${f} موضوع حر، يعني حوالي ${(totalSec() / 60).toFixed(1)} دقيقة. شكراً جداً!` : 'لسه مفيش تسجيلات.';
   $('shareBtn').disabled = $('dlBtn').disabled = !all.length;
+  const box = $('clipList');
+  box.querySelectorAll('audio').forEach(a => URL.revokeObjectURL(a.src));
+  box.textContent = '';
+  all.sort((a, b) => a.id.localeCompare(b.id)).forEach(c => {
+    const row = document.createElement('div'), t = document.createElement('div'), au = document.createElement('audio');
+    row.style.cssText = 'border-top:1px solid var(--line);padding:10px 0';
+    const label = c.kind !== 'ep' ? '' : c.item === 'intro' ? 'التعريف: ' : 'مشهد ' + c.item.split('_').pop() + ': ';
+    t.textContent = label + c.text; t.style.marginBottom = '6px';
+    au.controls = true; au.style.width = '100%';
+    au.src = URL.createObjectURL(new Blob([c.wav], {type: 'audio/wav'}));
+    au.onplay = () => box.querySelectorAll('audio').forEach(o => { if (o !== au) o.pause(); });
+    row.append(t, au); box.append(row);
+  });
 };
 
 // ZIP بسيط من غير ضغط (ملفات الصوت مش بتتضغط كتير أصلاً)
