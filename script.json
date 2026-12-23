@@ -1,0 +1,34 @@
+{
+ "episode": "HS_E01",
+ "characters": [
+  {
+   "id": "samir",
+   "name": "سمير"
+  },
+  {
+   "id": "bessa",
+   "name": "محمد بسيوني «البسة»"
+  },
+  {
+   "id": "ghallab",
+   "name": "محمد غلاب"
+  },
+  {
+   "id": "taha",
+   "name": "طه «القمع»"
+  },
+  {
+   "id": "tharwat",
+   "name": "ثروت «أبو الثراويت»"
+  },
+  {
+   "id": "mina",
+   "name": "مينا"
+  },
+  {
+   "id": "haitham",
+   "name": "هيثم"
+  }
+ ],
+ "lines": []
+}

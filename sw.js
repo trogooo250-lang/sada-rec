@@ -1,5 +1,5 @@
 // صدى — يخلّي التطبيق يفتح من غير إنترنت
-const CACHE = 'sada-rec-v1';
+const CACHE = 'sada-rec-v2';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-180.png'];
 
 self.addEventListener('install', e => {
@@ -12,7 +12,7 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET') return;
+  if (req.method !== 'GET' || req.url.includes('script.json')) return;
   // الصفحة: من الشبكة الأول، ولو مفيش نت من الكاش
   if (req.mode === 'navigate') {
     e.respondWith(fetch(req).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put('./index.html', copy)); return r; }).catch(() => caches.match('./index.html')));
