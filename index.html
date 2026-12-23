@@ -439,7 +439,18 @@ const drawList = () => {
     au.controls = true; au.style.width = '100%';
     au.src = URL.createObjectURL(new Blob([c.wav], {type: 'audio/wav'}));
     au.onplay = () => box.querySelectorAll('audio').forEach(o => { if (o !== au) o.pause(); });
-    row.append(t, au); box.append(row);
+    const again = document.createElement('button');
+    again.textContent = 'سجّل تاني'; again.style.marginTop = '6px';
+    again.onclick = () => {
+      if (c.kind === 'ep') {
+        const i = epList().findIndex(x => x.id === c.item);
+        if (c.who !== speaker.character || i < 0) return void ($('listStatus').textContent = 'الجملة دي مش في دورك الحالي.');
+        idx.ep = i;
+      } else idx[c.kind] = c.index;
+      box.querySelectorAll('audio').forEach(o => o.pause());
+      setMode(c.kind); scrollTo(0, 0);
+    };
+    row.append(t, au, again); box.append(row);
   });
 };
 
