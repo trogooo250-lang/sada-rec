@@ -243,6 +243,21 @@ const send = async c => {
     c.sent = true; if (clips.get(c.id) === c) await dbPut(c); return true;
   } catch (e) { return false; }
 };
+const removeClip = async (c, btn) => {
+  if (flushing) return void ($('listStatus').textContent = 'استنى لما الإرسال يخلص وجرّب تاني.');
+  if (!confirm('أمسح التسجيل ده؟ مش هينفع ترجّعه من هنا.')) return;
+  btn.disabled = true; $('listStatus').textContent = 'بمسح…';
+  let onDrive = !!c.sent;
+  if (onDrive && code()) {
+    try {
+      const j = await (await fetch(UPLOAD_URL, {method: 'POST', body: JSON.stringify({code: code(), name: fileName(c), delete: true})})).json();
+      if (j.deleted) onDrive = false;
+    } catch (e) {}
+  }
+  if (onDrive && !confirm('ما قدرتش أمسحه من درايف. أمسحه من الموبايل بس؟')) { btn.disabled = false; $('listStatus').textContent = ''; return; }
+  await dbDel(c.id); clips.delete(c.id); showProgress(); drawList();
+  $('listStatus').textContent = onDrive ? 'اتمسح من الموبايل بس.' : 'اتمسح ✅';
+};
 // يبعت أي تسجيل لسه ما وصلش (بعد الحفظ، وعند فتح التطبيق، ولما النت يرجع)
 let flushing = false, again = false;
 const flush = async () => {
@@ -275,6 +290,7 @@ const openDB = () => new Promise(res => {
 const memClips = new Map();
 const dbPut = clip => new Promise(res => { if (!db) { memClips.set(clip.id, clip); return res(); } const t = db.transaction('clips', 'readwrite'); t.objectStore('clips').put(clip); t.oncomplete = res; t.onerror = res; });
 const dbAll = () => new Promise(res => { if (!db) return res([...memClips.values()]); const q = db.transaction('clips').objectStore('clips').getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); });
+const dbDel = id => new Promise(res => { memClips.delete(id); if (!db) return res(); const t = db.transaction('clips', 'readwrite'); t.objectStore('clips').delete(id); t.oncomplete = res; t.onerror = res; });
 const dbClear = () => new Promise(res => { memClips.clear(); if (!db) return res(); const t = db.transaction('clips', 'readwrite'); t.objectStore('clips').clear(); t.oncomplete = res; t.onerror = res; });
 
 const store = {get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
@@ -478,7 +494,10 @@ const drawList = () => {
       box.querySelectorAll('audio').forEach(o => o.pause());
       setMode(c.kind); scrollTo(0, 0);
     };
-    row.append(t, au, again); box.append(row);
+    const del = document.createElement('button');
+    del.textContent = '🗑 امسح'; del.style.cssText = 'margin-top:6px;margin-inline-start:8px';
+    del.onclick = () => removeClip(c, del);
+    row.append(t, au, again, del); box.append(row);
   });
 };
 
