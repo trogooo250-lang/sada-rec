@@ -397,9 +397,11 @@ const showPrompt = () => {
     $('noteTxt').textContent = it.note + (list.length === 1 ? ' (جمل الحلقة لسه ما نزلتش)' : '');
   }
   const rv = mode === 'ep' ? review[keyFor(epList()[i].id)] : null;
-  if (rv || clips.has(keyOf())) {
+  // تسجيل قديم على الموبايل لجملة اتغير كلامها ما يتحسبش إنها اتسجلت
+  const mine = clips.get(keyOf()), has = mine && (mode !== 'ep' || i === 0 || mine.text === list[i]);
+  if (rv || has) {
     const s = document.createElement('span'); s.className = 'done' + (rv?.s === 'redo' ? ' redo' : '');
-    s.textContent = rv?.s === 'redo' ? 'محتاجة تتعاد' : rv?.s === 'ok' ? 'معتمدة ✅' : clips.get(keyOf()).sent ? 'اتبعتت' : 'اتسجّلت';
+    s.textContent = rv?.s === 'redo' ? 'محتاجة تتعاد' : rv?.s === 'ok' ? 'معتمدة ✅' : mine?.sent ? 'اتبعتت' : 'اتسجّلت';
     $('promptTxt').appendChild(s);
   }
   if (rv?.s === 'redo' && rv.note) $('noteTxt').textContent = 'ملاحظة: ' + rv.note + ' | ' + $('noteTxt').textContent;
