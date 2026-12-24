@@ -57,6 +57,7 @@ input[type=text],select{width:100%;min-height:48px;border:1px solid var(--line);
 .err{color:var(--red);font-size:14px;min-height:1.4em;margin-top:8px}
 </style>
 <main><div class="wrap">
+<div id="pendBox" class="card hide" style="padding:12px 16px"></div>
 
 <section id="consent" class="card hide">
   <h2>أهلاً بيك</h2>
@@ -124,8 +125,9 @@ input[type=text],select{width:100%;min-height:48px;border:1px solid var(--line);
   <ul class="tips">
     <li>الشاشة لازم تفضل منوّرة والتطبيق مفتوح. متقفلش الموبايل ومتروحش لتطبيق تاني.</li>
     <li>لو هتقولوا حاجة خاصة دوس «وقّف شوية».</li>
-    <li>وطّوا التليفزيون. والساعة بتاخد حوالي 150 ميجا، فالأحسن واي فاي.</li>
-    <li>القعدة طويلة؟ وصّل الشاحن، والأحسن تبقوا على واي فاي.</li>
+    <li>وطّوا التليفزيون. الساعة بتاخد حوالي 150 ميجا من الباقة، فلو هتبعت من الداتا خد بالك.</li>
+    <li>مش لازم نت: التسجيل بيتحفظ على الموبايل، ويتبعت حتة حتة لما تفتح التطبيق والنت شغال.</li>
+    <li>القعدة طويلة؟ وصّل الشاحن.</li>
   </ul>
   <div class="check"><input type="checkbox" id="sessAgree"><label for="sessAgree">موافق إن القعدة دي تتسجل وتتبعت لصاحب القناة، وممكن حتت من كلامي تتنشر. وكل اللي قاعدين عارفين إن فيه تسجيل.</label></div>
   <div class="err" id="sessErr"></div>
@@ -422,7 +424,9 @@ document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click'
 // ---------- الموافقة ----------
 const fillForm = () => { $('nick').value = speaker.nick || ''; $('who').value = speaker.character || ''; $('gender').value = speaker.gender || ''; $('ageGroup').value = speaker.age_group || ''; $('region').value = speaker.region || ''; };
 const boot = async () => {
-  try { script = await (await fetch('script.json', {cache: 'no-store'})).json(); } catch (e) {}
+  try { const res = await fetch('script.json', {cache: 'no-store'}); if (!res.ok) throw 0; script = await res.json(); store.set('sada-script', script); }
+  catch (e) { script = store.get('sada-script') || script; }
+  navigator.storage?.persist?.().catch(() => {});   // المتصفح ما يمسحش التسجيلات لوحده
   const groups = {};
   script.characters.forEach(c => {
     const ch = c.channel || 'HS';
@@ -447,8 +451,10 @@ const sDel = n => new Promise(res => { sMem.delete(n); if (!sdb) return res(); c
 const sAll = () => new Promise(res => { if (!sdb) return res([...sMem.values()]); const q = sdb.transaction('parts').objectStore('parts').getAll(); q.onsuccess = () => res([...q.result, ...sMem.values()]); q.onerror = () => res([...sMem.values()]); });
 const b64 = u => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result.split(',')[1]); f.readAsDataURL(new Blob([u])); });
 const sShow = async () => {
-  if (!S) return;
   const wait = (await sAll()).length;
+  $('pendBox').classList.toggle('hide', !wait || !!S?.on);
+  $('pendBox').textContent = wait ? `📼 ${wait} حتة من القعدة محفوظة على الموبايل، هتتبعت لوحدها لما يبقى فيه نت والتطبيق مفتوح.` : '';
+  if (!S) return;
   $('sessState').textContent = (S.on ? '🔴 بيسجل' : S.paused ? '⏸ واقف' : '') + (S.sent.length ? ` | وصل ${S.sent.length} حتة` : '') + (wait ? ` | مستني يتبعت ${wait}` : '') + (!S.on && !S.paused && S.sent.length && !wait ? ' ✅ كله وصل' : '');
 };
 const sFlush = async () => {
@@ -467,6 +473,11 @@ const sFlush = async () => {
   sBusy = false; sShow();
 };
 addEventListener('online', sFlush);
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) { if (S?.on) sCut(); return; }
+  if (S?.on) { try { S.lock = await navigator.wakeLock.request('screen'); } catch (e) {} S.ctx.resume?.(); }
+  sFlush();
+});
 setInterval(sFlush, 30000);
 const sCut = async () => {
   if (!S || !S.n) return;
@@ -547,7 +558,7 @@ $('sessDel').addEventListener('click', async () => {
   $('sessState').textContent = S.sent.length ? 'فيه حتت ما اتمسحتش، اتأكد من النت ودوس امسح تاني.' : 'اتمسح ✅';
 });
 $('sessBack').addEventListener('click', () => { if (S.paused && !confirm('القعدة لسه واقفة. تخرج منها؟')) return; $('sess').classList.add('hide'); sessPick = false; showPick(); });
-sOpen().then(d => { sdb = d; sFlush(); });
+sOpen().then(d => { sdb = d; sShow(); sFlush(); });
 
 // اختيار الشخصية: كل مرة التطبيق يتفتح
 const showPick = async () => {
