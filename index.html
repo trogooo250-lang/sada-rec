@@ -129,7 +129,7 @@ input[type=text],select{width:100%;min-height:48px;border:1px solid var(--line);
     <li>مش لازم نت: التسجيل بيتحفظ على الموبايل، ويتبعت حتة حتة لما تفتح التطبيق والنت شغال.</li>
     <li>القعدة طويلة؟ وصّل الشاحن.</li>
   </ul>
-  <div class="check"><input type="checkbox" id="sessAgree"><label for="sessAgree">موافق إن القعدة دي تتسجل وتتبعت لصاحب القناة، وممكن حتت من كلامي تتنشر. وكل اللي قاعدين عارفين إن فيه تسجيل.</label></div>
+  <div class="check"><input type="checkbox" id="sessAgree"><label for="sessAgree">موافق إن القعدة دي تتسجل وتتبعت لصاحب القناة، وممكن حتت من كلامي تتنشر، وإن طريقة كلامي وإفيهاتي تتحلل علشان تتكتب بيها شخصيتي الكرتونية. وكل اللي قاعدين عارفين إن فيه تسجيل.</label></div>
   <div class="err" id="sessErr"></div>
   <div id="sessClock" style="font-size:40px;font-weight:700;text-align:center;margin:12px 0">00:00</div>
   <div class="meter" aria-hidden="true"><span id="sessLvl"></span></div>
@@ -488,7 +488,7 @@ const sCut = async () => {
   const day = new Date(start).toISOString().slice(0, 10).replace(/-/g, '');
   const name = `sess_${day}_${Math.floor(start / 1000)}_${speaker.character}__${speaker.id}.wav`;
   S.names.push(name);
-  await sPut({name, wav: toWav(all, 16000), meta: {session: true, character: speaker.character, character_name: speaker.character_name, nick: speaker.nick, speaker: speaker.id, start_ms: start, duration_sec: all.length / 16000}});
+  await sPut({name, wav: toWav(all, 16000), meta: {session: true, profile_consent: true, character: speaker.character, character_name: speaker.character_name, nick: speaker.nick, speaker: speaker.id, start_ms: start, duration_sec: all.length / 16000}});
   sFlush();
 };
 const sStart = async () => {
