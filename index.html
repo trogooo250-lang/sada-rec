@@ -83,7 +83,7 @@ input[type=text],select{width:100%;min-height:48px;border:1px solid var(--line);
   </ul></div>
   <div class="check"><input type="checkbox" id="adult"><label for="adult">أنا عندي 18 سنة أو أكتر</label></div>
   <div class="check"><input type="checkbox" id="agree"><label for="agree">موافق إن تسجيلاتي تتستخدم في التدريب (اختياري للشخصيات)</label></div>
-  <div class="check"><input type="checkbox" id="publish"><label for="publish">(للشخصيات) موافق إن صوتي واسمي والكاركتر بتاعي يتنشروا في القناة</label></div>
+  <div class="check"><input type="checkbox" id="publish"><label for="publish">(للشخصيات) موافق إن صوتي واسمي والشخصية اللي بسجلها يتنشروا في القناة</label></div>
   <div class="err" id="consentErr"></div>
   <button class="go" id="startBtn" style="width:100%;margin-top:8px">يلا نبدأ</button>
 </section>
@@ -110,7 +110,15 @@ input[type=text],select{width:100%;min-height:48px;border:1px solid var(--line);
 .tips{font-size:14px;color:var(--mute)}
 .tips li{margin-bottom:4px}
 </style>
+<section id="pick" class="card hide">
+  <h2>هتسجل مين دلوقتي؟</h2>
+  <p class="note">دوس على الشخصية، هيجيلك الكلام بتاعها. ممكن تختار أي شخصية.</p>
+  <div id="pickList"></div>
+  <button id="pickTrain" style="width:100%;margin-top:16px">تدريب بس (من غير شخصية)</button>
+</section>
+
 <section id="studio" class="hide">
+  <button id="whoBtn" style="width:100%;margin-bottom:12px"></button>
   <button id="redoBox" class="go hide" style="width:100%;margin-bottom:12px;padding:8px 14px"></button>
   <div class="modes" role="group" aria-label="نوع التسجيل">
     <button aria-pressed="false" data-mode="ep">دوري في الحلقة</button>
@@ -403,14 +411,55 @@ const boot = async () => {
   db = await openDB();
   (await dbAll()).forEach(c => clips.set(c.id, c));
   showProgress();
-  if (speaker?.consent_version >= 3) enter();
+  if (speaker?.consent_version >= 3) showPick();
   else {
     if (speaker) fillForm();
     $('consent').classList.remove('hide');
   }
 };
+// اختيار الشخصية: كل مرة التطبيق يتفتح
+const showPick = async () => {
+  if (recording) return;
+  $('studio').classList.add('hide'); $('consent').classList.add('hide'); $('pick').classList.remove('hide');
+  $('pickTrain').classList.toggle('hide', !speaker.consent);
+  const box = $('pickList'), groups = {};
+  box.textContent = '';
+  script.characters.forEach(c => {
+    const ch = c.channel || 'HS';
+    if (!groups[ch]) {
+      const h = document.createElement('h3'); h.textContent = script.channels?.[ch] || ch; h.style.cssText = 'margin:16px 0 8px;font-size:17px';
+      groups[ch] = document.createElement('div'); groups[ch].style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px';
+      box.append(h, groups[ch]);
+    }
+    const b = document.createElement('button');
+    b.textContent = c.name; b.dataset.who = c.id; b.style.padding = '6px 8px';
+    if (c.id === speaker.character) b.className = 'go';
+    b.onclick = () => choose(c);
+    groups[ch].append(b);
+  });
+  if (!code()) return;
+  try {   // علامة على الشخصية اللي عندها جمل محتاجة تتعاد
+    const j = await (await fetch(UPLOAD_URL, {method: 'POST', body: JSON.stringify({code: code(), action: 'status'})})).json();
+    if (!j.ok) return;
+    const count = {};
+    Object.entries(j.review || {}).forEach(([k, v]) => { if (v.s === 'redo') { const who = k.split('_').pop(); count[who] = (count[who] || 0) + 1; } });
+    box.querySelectorAll('button[data-who]').forEach(b => { if (count[b.dataset.who] && !b.textContent.includes('🔁')) b.textContent += ` 🔁 ${count[b.dataset.who]}`; });
+  } catch (e) {}
+};
+const choose = c => {
+  const ok = speaker.publish_for || (speaker.publish_consent && speaker.character ? [speaker.character] : []);
+  if (c && !ok.includes(c.id)) {
+    if (!confirm(`صوتك اللي هتسجله هنا هيتنشر في القناة مع شخصية «${c.name}». موافق؟`)) return;
+    ok.push(c.id);
+  }
+  speaker = {...speaker, character: c ? c.id : '', character_name: c ? c.name : '', publish_for: ok, publish_consent: !!c};
+  store.set('sada-speaker', speaker);
+  idx.ep = 0; review = {}; showRedo();
+  enter();
+};
 const enter = () => {
-  $('consent').classList.add('hide'); $('studio').classList.remove('hide');
+  $('consent').classList.add('hide'); $('pick').classList.add('hide'); $('studio').classList.remove('hide');
+  $('whoBtn').textContent = isChar() ? `🎭 بتسجل: ${speaker.character_name} — غيّر` : '🎭 اختار شخصية تسجلها';
   document.querySelector('[data-mode=ep]').classList.toggle('hide', !isChar());
   document.querySelectorAll('[data-mode=read],[data-mode=free]').forEach(x => x.classList.toggle('hide', !speaker.consent));
   const open = SENTENCES.findIndex((_, i) => !clips.has('read-' + String(i).padStart(3, '0'))); idx.read = open < 0 ? 0 : open;
@@ -520,6 +569,8 @@ const toWav = (d, sr) => {
 };
 
 $('redoBox').addEventListener('click', goRedo);
+$('whoBtn').addEventListener('click', showPick);
+$('pickTrain').addEventListener('click', () => choose(null));
 $('changeWho').addEventListener('click', () => { fillForm(); $('studio').classList.add('hide'); $('consent').classList.remove('hide'); scrollTo(0, 0); });
 $('recBtn').addEventListener('click', () => recording ? stopRec() : startRec());
 $('retakeBtn').addEventListener('click', () => startRec());
