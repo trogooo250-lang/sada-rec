@@ -112,9 +112,30 @@ input[type=text],select{width:100%;min-height:48px;border:1px solid var(--line);
 </style>
 <section id="pick" class="card hide">
   <h2>هتسجل مين دلوقتي؟</h2>
-  <p class="note">دوس على الشخصية، هيجيلك الكلام بتاعها. ممكن تختار أي شخصية.</p>
+  <button id="pickSess" style="width:100%;margin-bottom:8px">🛋 إحنا قاعدين مع بعض — سجّل القعدة</button>
+  <p class="note" id="pickNote">دوس على الشخصية، هيجيلك الكلام بتاعها. ممكن تختار أي شخصية.</p>
   <div id="pickList"></div>
   <button id="pickTrain" style="width:100%;margin-top:16px">تدريب بس (من غير شخصية)</button>
+</section>
+
+<section id="sess" class="card hide">
+  <h2 id="sessTitle"></h2>
+  <p>كل واحد يفتح على <b>تليفونه هو</b>، ويحطه قريب منه. وأول ما تبدأ قول: <b id="sessSay"></b> وعرّف نفسك.</p>
+  <ul class="tips">
+    <li>الشاشة لازم تفضل منوّرة والتطبيق مفتوح. متقفلش الموبايل ومتروحش لتطبيق تاني.</li>
+    <li>لو هتقولوا حاجة خاصة دوس «وقّف شوية».</li>
+    <li>وطّوا التليفزيون. والساعة بتاخد حوالي 150 ميجا، فالأحسن واي فاي.</li>
+    <li>القعدة طويلة؟ وصّل الشاحن، والأحسن تبقوا على واي فاي.</li>
+  </ul>
+  <div class="check"><input type="checkbox" id="sessAgree"><label for="sessAgree">موافق إن القعدة دي تتسجل وتتبعت لصاحب القناة، وممكن حتت من كلامي تتنشر. وكل اللي قاعدين عارفين إن فيه تسجيل.</label></div>
+  <div class="err" id="sessErr"></div>
+  <div id="sessClock" style="font-size:40px;font-weight:700;text-align:center;margin:12px 0">00:00</div>
+  <div class="meter" aria-hidden="true"><span id="sessLvl"></span></div>
+  <div class="status" id="sessState"></div>
+  <button class="go" id="sessGo" style="width:100%;margin-top:8px">ابدأ القعدة</button>
+  <div class="after"><button id="sessPause" class="hide">وقّف شوية</button><button id="sessEnd" class="hide">خلّصنا</button></div>
+  <button id="sessDel" class="hide" style="width:100%;margin-top:8px">🗑 امسح تسجيلي من القعدة دي</button>
+  <button id="sessBack" style="width:100%;margin-top:8px">رجوع</button>
 </section>
 
 <section id="studio" class="hide">
@@ -417,11 +438,125 @@ const boot = async () => {
     $('consent').classList.remove('hide');
   }
 };
+// ---------- القعدة: تسجيل طويل على الطبيعة، كل دقيقة تتبعت لوحدها ----------
+let sessPick = false, S = null, sdb = null, sBusy = false;
+const sOpen = () => new Promise(res => { try { const q = indexedDB.open('sada-sess', 1); q.onupgradeneeded = () => q.result.createObjectStore('parts', {keyPath: 'name'}); q.onsuccess = () => res(q.result); q.onerror = () => res(null); } catch (e) { res(null); } });
+const sMem = new Map();
+const sPut = x => new Promise(res => { if (!sdb) { sMem.set(x.name, x); return res(); } const t = sdb.transaction('parts', 'readwrite'); t.objectStore('parts').put(x); t.oncomplete = res; t.onerror = () => { sMem.set(x.name, x); res(); }; });
+const sDel = n => new Promise(res => { sMem.delete(n); if (!sdb) return res(); const t = sdb.transaction('parts', 'readwrite'); t.objectStore('parts').delete(n); t.oncomplete = res; t.onerror = res; });
+const sAll = () => new Promise(res => { if (!sdb) return res([...sMem.values()]); const q = sdb.transaction('parts').objectStore('parts').getAll(); q.onsuccess = () => res([...q.result, ...sMem.values()]); q.onerror = () => res([...sMem.values()]); });
+const b64 = u => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result.split(',')[1]); f.readAsDataURL(new Blob([u])); });
+const sShow = async () => {
+  if (!S) return;
+  const wait = (await sAll()).length;
+  $('sessState').textContent = (S.on ? '🔴 بيسجل' : S.paused ? '⏸ واقف' : '') + (S.sent.length ? ` | وصل ${S.sent.length} حتة` : '') + (wait ? ` | مستني يتبعت ${wait}` : '') + (!S.on && !S.paused && S.sent.length && !wait ? ' ✅ كله وصل' : '');
+};
+const sFlush = async () => {
+  if (sBusy || !code()) return;
+  sBusy = true;
+  try {
+    for (const p of await sAll()) {
+      if (S?.dropped.has(p.name)) { await sDel(p.name); continue; }
+      const j = await (await fetch(UPLOAD_URL, {method: 'POST', body: JSON.stringify({code: code(), name: p.name, data: await b64(p.wav), meta: p.meta})})).json();
+      if (!j.ok) break;
+      if (S?.dropped.has(p.name)) await fetch(UPLOAD_URL, {method: 'POST', body: JSON.stringify({code: code(), name: p.name, delete: true})});
+      else S?.sent.push(p.name);
+      await sDel(p.name); await sShow();
+    }
+  } catch (e) {}
+  sBusy = false; sShow();
+};
+addEventListener('online', sFlush);
+setInterval(sFlush, 30000);
+const sCut = async () => {
+  if (!S || !S.n) return;
+  const all = new Float32Array(S.n); let o = 0;
+  S.buf.forEach(a => { all.set(a, o); o += a.length; });
+  const start = S.start; S.buf = []; S.n = 0;
+  if (all.length < 16000) return;
+  const day = new Date(start).toISOString().slice(0, 10).replace(/-/g, '');
+  const name = `sess_${day}_${Math.floor(start / 1000)}_${speaker.character}__${speaker.id}.wav`;
+  S.names.push(name);
+  await sPut({name, wav: toWav(all, 16000), meta: {session: true, character: speaker.character, character_name: speaker.character_name, nick: speaker.nick, speaker: speaker.id, start_ms: start, duration_sec: all.length / 16000}});
+  sFlush();
+};
+const sStart = async () => {
+  if (!$('sessAgree').checked) return void ($('sessErr').textContent = 'لازم توافق الأول.');
+  if (!code()) return void ($('sessErr').textContent = 'لازم تفتح التطبيق من لينك الفريق علشان القعدة تتسجل.');
+  $('sessErr').textContent = '';
+  let st;
+  try { st = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1}}); }
+  catch (e) { return void ($('sessErr').textContent = 'مقدرتش أفتح الميكروفون.'); }
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const src = ctx.createMediaStreamSource(st), node = ctx.createScriptProcessor(4096, 1, 1), step = ctx.sampleRate / 16000;
+  Object.assign(S, {on: true, paused: false, stream: st, ctx, node, buf: [], n: 0, start: 0});
+  node.onaudioprocess = e => {
+    if (!S.on) return;
+    const x = e.inputBuffer.getChannelData(0), y = new Float32Array(Math.floor(x.length / step));
+    let sum = 0;
+    for (let i = 0; i < y.length; i++) { const a = Math.floor(i * step), b = Math.floor((i + 1) * step); let v = 0; for (let j = a; j < b; j++) v += x[j]; y[i] = v / (b - a); sum += y[i] * y[i]; }
+    if (!S.n) S.start = Date.now() - x.length / ctx.sampleRate * 1000;
+    S.buf.push(y); S.n += y.length; S.total += y.length / 16000;
+    $('sessLvl').style.width = Math.min(100, Math.sqrt(sum / y.length) * 400) + '%';
+    $('sessClock').textContent = String(Math.floor(S.total / 60)).padStart(2, '0') + ':' + String(Math.floor(S.total % 60)).padStart(2, '0');
+    if (S.n >= 16000 * 60) sCut();
+  };
+  src.connect(node); node.connect(ctx.destination);
+  try { S.lock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  $('sessGo').classList.add('hide'); $('sessBack').classList.add('hide'); $('sessDel').classList.add('hide');
+  $('sessPause').classList.remove('hide'); $('sessEnd').classList.remove('hide');
+  sShow();
+};
+const sStop = async paused => {
+  if (!S?.on) return;
+  S.on = false; S.paused = paused;
+  S.node.disconnect(); S.stream.getTracks().forEach(t => t.stop()); try { S.ctx.close(); S.lock?.release(); } catch (e) {}
+  $('sessLvl').style.width = '0';
+  await sCut(); sShow();
+};
+const openSess = () => {
+  $('pick').classList.add('hide'); $('studio').classList.add('hide'); $('sess').classList.remove('hide');
+  $('sessTitle').textContent = `قعدة — ${speaker.character_name}`;
+  $('sessSay').textContent = `«أنا ${speaker.character_name}»`;
+  S = {on: false, paused: false, total: 0, sent: [], names: [], dropped: new Set()};
+  $('sessClock').textContent = '00:00'; $('sessState').textContent = ''; $('sessErr').textContent = ''; $('sessGo').textContent = 'ابدأ القعدة';
+  $('sessGo').classList.remove('hide'); $('sessBack').classList.remove('hide');
+  ['sessPause', 'sessEnd', 'sessDel'].forEach(i => $(i).classList.add('hide'));
+  sFlush();
+};
+$('pickSess').addEventListener('click', () => { sessPick = !sessPick; showPick(); });
+$('sessGo').addEventListener('click', () => { if (!S.on) sStart(); });
+$('sessPause').addEventListener('click', async () => {
+  await sStop(true);
+  $('sessPause').classList.add('hide'); $('sessGo').classList.remove('hide'); $('sessGo').textContent = 'كمّل تسجيل';
+});
+$('sessEnd').addEventListener('click', async () => {
+  if (S.on) await sStop(false); else { S.paused = false; sShow(); }
+  ['sessPause', 'sessEnd', 'sessGo'].forEach(i => $(i).classList.add('hide'));
+  $('sessBack').classList.remove('hide'); $('sessDel').classList.remove('hide');
+});
+$('sessDel').addEventListener('click', async () => {
+  if (!confirm('أمسح كل تسجيلك في القعدة دي؟')) return;
+  S.names.forEach(n => S.dropped.add(n));
+  $('sessState').textContent = 'بمسح…';
+  for (const n of S.names) {
+    await sDel(n);
+    if (!S.sent.includes(n)) continue;
+    try { const j = await (await fetch(UPLOAD_URL, {method: 'POST', body: JSON.stringify({code: code(), name: n, delete: true})})).json(); if (j.deleted) S.sent.splice(S.sent.indexOf(n), 1); } catch (e) {}
+  }
+  $('sessState').textContent = S.sent.length ? 'فيه حتت ما اتمسحتش، اتأكد من النت ودوس امسح تاني.' : 'اتمسح ✅';
+});
+$('sessBack').addEventListener('click', () => { if (S.paused && !confirm('القعدة لسه واقفة. تخرج منها؟')) return; $('sess').classList.add('hide'); sessPick = false; showPick(); });
+sOpen().then(d => { sdb = d; sFlush(); });
+
 // اختيار الشخصية: كل مرة التطبيق يتفتح
 const showPick = async () => {
   if (recording) return;
   $('studio').classList.add('hide'); $('consent').classList.add('hide'); $('pick').classList.remove('hide');
-  $('pickTrain').classList.toggle('hide', !speaker.consent);
+  $('sess').classList.add('hide');
+  $('pickTrain').classList.toggle('hide', !speaker.consent || sessPick);
+  $('pickSess').textContent = sessPick ? '→ رجوع لتسجيل الاسكريبت' : '🛋 إحنا قاعدين مع بعض — سجّل القعدة';
+  $('pickNote').textContent = sessPick ? 'إنت مين في القعدة؟ دوس على اسمك.' : 'دوس على الشخصية، هيجيلك الكلام بتاعها. ممكن تختار أي شخصية.';
   const box = $('pickList'), groups = {};
   box.textContent = '';
   script.characters.forEach(c => {
@@ -455,7 +590,7 @@ const choose = c => {
   speaker = {...speaker, character: c ? c.id : '', character_name: c ? c.name : '', publish_for: ok, publish_consent: !!c};
   store.set('sada-speaker', speaker);
   idx.ep = 0; review = {}; showRedo();
-  enter();
+  if (sessPick && c) openSess(); else enter();
 };
 const enter = () => {
   $('consent').classList.add('hide'); $('pick').classList.add('hide'); $('studio').classList.remove('hide');
