@@ -272,12 +272,21 @@ if (linkCode) { try { localStorage.setItem('sada-code', linkCode); } catch (e) {
 const code = () => linkCode || teamCode() || speaker?.code || '';
 let script = {episode: 'HS_E01', characters: [], lines: []};
 const isChar = () => !!speaker?.character;
+// شخصية ممكن تظهر في أكتر من قناة: channel الأساسية وalso الباقي
+const charOf = who => script.characters.find(c => c.id === who);
+const chansOf = c => [c?.channel || 'HS', ...(c?.also || [])];
+const activeCh = () => { const l = chansOf(charOf(speaker.character)); return l.includes(speaker.channel) ? speaker.channel : l[0]; };
+// جمل القهوة في lines زي ما هي، وباقي القنوات في more_lines
+const linesOf = ch => ch === 'HS' ? script.lines : script.more_lines?.[ch] || [];
+// تعريف القناة التانية ليه معرّف لوحده علشان ما يغطيش تعريف القناة الأساسية
+const introId = () => activeCh() === channelOf(speaker.character) ? 'intro' : activeCh() + '_intro';
 const epList = () => [
-  {id: 'intro', text: `أنا ${speaker.character_name}…`, note: 'عرّف نفسك بطريقة الشخصية: بتعمل إيه، وبتحب إيه، وإيه الكلمة اللي على طول على لسانك.'},
-  ...script.lines.filter(l => l.who === speaker.character).map(l => ({id: (script.episodes?.[channelOf(l.who)] || script.episode) + '_' + l.scene, text: l.text, note: [l.to && 'بتكلم: ' + l.to, l.mood && 'الإحساس: ' + l.mood, l.note].filter(Boolean).join(' | ')}))];
+  {id: introId(), text: `أنا ${speaker.character_name}…`, note: 'عرّف نفسك بطريقة الشخصية: بتعمل إيه، وبتحب إيه، وإيه الكلمة اللي على طول على لسانك.'},
+  ...linesOf(activeCh()).filter(l => l.who === speaker.character).map(l => ({id: (script.episodes?.[activeCh()] || script.episode) + '_' + l.scene, text: l.text, note: [l.to && (activeCh() === 'HS' ? 'بتكلم: ' : 'الكلام موجّه: ') + l.to, l.mood && 'الإحساس: ' + l.mood, l.note].filter(Boolean).join(' | ')}))];
 // حالة الجمل عند صاحب القناة: معتمدة أو محتاجة تتعاد
 let review = {};
-const channelOf = who => script.characters.find(c => c.id === who)?.channel || 'HS';
+// شخصيات اتشالت: تسجيلاتها القديمة اللي لسه على الموبايل تفضل على قناتها
+const channelOf = who => charOf(who)?.channel || (who === 'khalti' || who === 'salma' ? 'KH' : 'HS');
 const keyFor = item => (item === 'intro' ? channelOf(speaker.character) + '_intro' : item) + '_' + speaker.character;
 const redoList = () => isChar() ? epList().map((x, i) => review[keyFor(x.id)]?.s === 'redo' ? i : -1).filter(i => i >= 0) : [];
 const showRedo = () => {
@@ -422,16 +431,18 @@ const setMode = m => {
 document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { if (!recording) setMode(b.dataset.mode); }));
 
 // ---------- الموافقة ----------
-const fillForm = () => { $('nick').value = speaker.nick || ''; $('who').value = speaker.character || ''; $('gender').value = speaker.gender || ''; $('ageGroup').value = speaker.age_group || ''; $('region').value = speaker.region || ''; };
+const byChannel = () => Object.keys({HS: 1, KH: 1, MW: 1, ...script.channels}).map(ch => [ch, script.characters.filter(c => chansOf(c).includes(ch))]).filter(x => x[1].length);
+const fillForm = () => { $('nick').value = speaker.nick || ''; $('who').value = speaker.character || '';
+  const mine = speaker.character && [...$('who').options].find(o => o.value === speaker.character && o.dataset.ch === activeCh()); if (mine) mine.selected = true;
+  $('gender').value = speaker.gender || ''; $('ageGroup').value = speaker.age_group || ''; $('region').value = speaker.region || ''; };
 const boot = async () => {
   try { const res = await fetch('script.json', {cache: 'no-store'}); if (!res.ok) throw 0; script = await res.json(); store.set('sada-script', script); }
   catch (e) { script = store.get('sada-script') || script; }
   navigator.storage?.persist?.().catch(() => {});   // المتصفح ما يمسحش التسجيلات لوحده
   const groups = {};
-  script.characters.forEach(c => {
-    const ch = c.channel || 'HS';
-    if (!groups[ch]) { groups[ch] = document.createElement('optgroup'); groups[ch].label = script.channels?.[ch] || ch; $('who').append(groups[ch]); }
-    groups[ch].append(new Option(c.name, c.id));
+  byChannel().forEach(([ch, chars]) => {
+    const g = document.createElement('optgroup'); g.label = script.channels?.[ch] || ch; $('who').append(g);
+    chars.forEach(c => { const o = new Option(c.name, c.id); o.dataset.ch = ch; g.append(o); });
   });
   db = await openDB();
   (await dbAll()).forEach(c => clips.set(c.id, c));
@@ -488,7 +499,7 @@ const sCut = async () => {
   const day = new Date(start).toISOString().slice(0, 10).replace(/-/g, '');
   const name = `sess_${day}_${Math.floor(start / 1000)}_${speaker.character}__${speaker.id}.wav`;
   S.names.push(name);
-  await sPut({name, wav: toWav(all, 16000), meta: {session: true, profile_consent: true, character: speaker.character, character_name: speaker.character_name, nick: speaker.nick, speaker: speaker.id, start_ms: start, duration_sec: all.length / 16000}});
+  await sPut({name, wav: toWav(all, 16000), meta: {session: true, profile_consent: true, channel: speaker.channel, character: speaker.character, character_name: speaker.character_name, nick: speaker.nick, speaker: speaker.id, start_ms: start, duration_sec: all.length / 16000}});
   sFlush();
 };
 const sStart = async () => {
@@ -568,37 +579,39 @@ const showPick = async () => {
   $('pickTrain').classList.toggle('hide', !speaker.consent || sessPick);
   $('pickSess').textContent = sessPick ? '→ رجوع لتسجيل الاسكريبت' : '🛋 إحنا قاعدين مع بعض — سجّل القعدة';
   $('pickNote').textContent = sessPick ? 'إنت مين في القعدة؟ دوس على اسمك.' : 'دوس على الشخصية، هيجيلك الكلام بتاعها. ممكن تختار أي شخصية.';
-  const box = $('pickList'), groups = {};
+  const box = $('pickList');
   box.textContent = '';
-  script.characters.forEach(c => {
-    const ch = c.channel || 'HS';
-    if (!groups[ch]) {
-      const h = document.createElement('h3'); h.textContent = script.channels?.[ch] || ch; h.style.cssText = 'margin:16px 0 8px;font-size:17px';
-      groups[ch] = document.createElement('div'); groups[ch].style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px';
-      box.append(h, groups[ch]);
-    }
-    const b = document.createElement('button');
-    b.textContent = c.name; b.dataset.who = c.id; b.style.padding = '6px 8px';
-    if (c.id === speaker.character) b.className = 'go';
-    b.onclick = () => choose(c);
-    groups[ch].append(b);
+  byChannel().forEach(([ch, chars]) => {
+    const h = document.createElement('h3'); h.textContent = script.channels?.[ch] || ch; h.style.cssText = 'margin:16px 0 8px;font-size:17px';
+    const grid = document.createElement('div'); grid.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px';
+    box.append(h, grid);
+    chars.forEach(c => {
+      const b = document.createElement('button');
+      b.textContent = c.name; b.dataset.who = c.id; b.dataset.ch = ch; b.style.padding = '6px 8px';
+      if (c.id === speaker.character && ch === activeCh()) b.className = 'go';
+      b.onclick = () => choose(c, ch);
+      grid.append(b);
+    });
   });
   if (!code()) return;
   try {   // علامة على الشخصية اللي عندها جمل محتاجة تتعاد
     const j = await (await fetch(UPLOAD_URL, {method: 'POST', body: JSON.stringify({code: code(), action: 'status'})})).json();
     if (!j.ok) return;
     const count = {};
-    Object.entries(j.review || {}).forEach(([k, v]) => { if (v.s === 'redo') { const who = k.split('_').pop(); count[who] = (count[who] || 0) + 1; } });
-    box.querySelectorAll('button[data-who]').forEach(b => { if (count[b.dataset.who] && !b.textContent.includes('🔁')) b.textContent += ` 🔁 ${count[b.dataset.who]}`; });
+    Object.entries(j.review || {}).forEach(([k, v]) => { if (v.s === 'redo') { const id = k.split('_')[0] + '_' + k.split('_').pop(); count[id] = (count[id] || 0) + 1; } });
+    box.querySelectorAll('button[data-who]').forEach(b => { const n = count[b.dataset.ch + '_' + b.dataset.who]; if (n && !b.textContent.includes('🔁')) b.textContent += ` 🔁 ${n}`; });
   } catch (e) {}
 };
-const choose = c => {
-  const ok = speaker.publish_for || (speaker.publish_consent && speaker.character ? [speaker.character] : []);
-  if (c && !ok.includes(c.id)) {
-    if (!confirm(`صوتك اللي هتسجله هنا هيتنشر في القناة مع شخصية «${c.name}». موافق؟`)) return;
-    ok.push(c.id);
+const choose = (c, ch) => {
+  // موافقة النشر لكل شخصية في كل قناة
+  const consentKey = (id, chan) => !chan || chan === channelOf(id) ? id : id + '@' + chan;
+  const ok = speaker.publish_for || (speaker.publish_consent && speaker.character ? [consentKey(speaker.character, speaker.channel)] : []);
+  const want = c ? consentKey(c.id, ch) : '';
+  if (c && !ok.includes(want)) {
+    if (!confirm(`صوتك اللي هتسجله هنا هيتنشر في القناة مع شخصية «${c.name}» في «${script.channels?.[ch] || ch}». موافق؟`)) return;
+    ok.push(want);
   }
-  speaker = {...speaker, character: c ? c.id : '', character_name: c ? c.name : '', publish_for: ok, publish_consent: !!c};
+  speaker = {...speaker, character: c ? c.id : '', channel: c ? ch : '', character_name: c ? c.name : '', publish_for: ok, publish_consent: !!c};
   store.set('sada-speaker', speaker);
   idx.ep = 0; review = {}; showRedo();
   if (sessPick && c) openSess(); else enter();
@@ -619,7 +632,7 @@ $('startBtn').addEventListener('click', () => {
   const who = $('who').value;
   if (who && !$('publish').checked) return void ($('consentErr').textContent = 'علشان تسجل دور في القناة لازم توافق على النشر.');
   if (!who && !$('agree').checked) return void ($('consentErr').textContent = 'لازم توافق على استخدام الصوت علشان تكمّل.');
-  speaker = {id: speaker?.id || 'spk-' + Math.random().toString(36).slice(2, 8), nick, character: who, character_name: who ? $('who').selectedOptions[0].text : '', code: $('code').value.trim(), publish_consent: !!who && $('publish').checked, gender: $('gender').value, age_group: $('ageGroup').value, region: $('region').value.trim(), consent: $('agree').checked, consent_version: 3, consent_at: new Date().toISOString(), adult_confirmed: true};
+  speaker = {id: speaker?.id || 'spk-' + Math.random().toString(36).slice(2, 8), nick, character: who, channel: who ? $('who').selectedOptions[0].dataset.ch : '', character_name: who ? $('who').selectedOptions[0].text : '', code: $('code').value.trim(), publish_consent: !!who && $('publish').checked, gender: $('gender').value, age_group: $('ageGroup').value, region: $('region').value.trim(), consent: $('agree').checked, consent_version: 3, consent_at: new Date().toISOString(), adult_confirmed: true};
   store.set('sada-speaker', speaker);
   idx.ep = 0; review = {}; showRedo();
   enter();
@@ -752,7 +765,7 @@ const drawList = () => {
   all.sort((a, b) => b.ts.localeCompare(a.ts)).forEach(c => {
     const row = document.createElement('div'), t = document.createElement('div'), au = document.createElement('audio');
     row.style.cssText = 'border-top:1px solid var(--line);padding:10px 0';
-    const label = c.kind === 'free' ? 'كلام حر: ' : c.kind !== 'ep' ? 'جملة: ' : c.item === 'intro' ? 'التعريف: ' : 'مشهد ' + c.item.split('_').pop() + ': ';
+    const label = c.kind === 'free' ? 'كلام حر: ' : c.kind !== 'ep' ? 'جملة: ' : c.item.endsWith('intro') ? 'التعريف: ' : 'مشهد ' + c.item.split('_').pop() + ': ';
     const st = c.kind === 'ep' && c.who === speaker.character ? review[keyFor(c.item)]?.s : '';
     t.textContent = (st === 'redo' ? '🔁 محتاجة تتعاد | ' : st === 'ok' ? '✅ معتمدة | ' : c.sent ? 'وصلت | ' : '') + label + c.text; t.style.marginBottom = '6px';
     au.controls = true; au.style.width = '100%';
