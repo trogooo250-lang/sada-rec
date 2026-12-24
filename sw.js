@@ -1,5 +1,5 @@
 // صدى — يخلّي التطبيق يفتح من غير إنترنت
-const CACHE = 'sada-rec-v4';
+const CACHE = 'sada-rec-v3';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-180.png'];
 
 self.addEventListener('install', e => {
