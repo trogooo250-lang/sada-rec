@@ -61,7 +61,7 @@ input[type=text],select{width:100%;min-height:48px;border:1px solid var(--line);
 <section id="consent" class="card hide">
   <h2>أهلاً بيك</h2>
   <p>التطبيق ده بيجمع تسجيلات صوت باللهجة المصرية علشان نعلّم موديل ذكاء اصطناعي يتكلم مصري طبيعي. هتقرا جمل قصيرة وتتكلم شوية بحرية، وكل جملة بتاخد ثواني.</p>
-  <label class="f" for="who">إنت مين في القهوة؟</label>
+  <label class="f" for="who">إنت صوت أنهي شخصية؟</label>
   <select id="who"><option value="">ضيف (تدريب بس)</option></select>
   <label class="f hide" for="code">كود الفريق</label>
   <input type="hidden" id="code">
@@ -106,10 +106,12 @@ input[type=text],select{width:100%;min-height:48px;border:1px solid var(--line);
 .status.bad{color:var(--red)}.status.good{color:var(--ok)}
 .nav{display:flex;justify-content:space-between;gap:8px;margin-top:10px}
 .done{display:inline-block;font-size:12px;border-radius:20px;padding:1px 10px;background:var(--ok);color:#fff;margin-inline-start:8px;vertical-align:middle}
+.done.redo{background:var(--red)}
 .tips{font-size:14px;color:var(--mute)}
 .tips li{margin-bottom:4px}
 </style>
 <section id="studio" class="hide">
+  <button id="redoBox" class="go hide" style="width:100%;margin-bottom:12px;padding:8px 14px"></button>
   <div class="modes" role="group" aria-label="نوع التسجيل">
     <button aria-pressed="false" data-mode="ep">دوري في الحلقة</button>
     <button aria-pressed="false" data-mode="read">اقرا جمل</button>
@@ -121,6 +123,11 @@ input[type=text],select{width:100%;min-height:48px;border:1px solid var(--line);
     <div class="kind" id="kindTxt"></div>
     <div class="prompt" id="promptTxt"></div>
     <div class="tips" id="noteTxt"></div>
+    <div id="okBox" class="hide" style="margin-top:12px;border:2px solid var(--ok);border-radius:12px;padding:10px 12px">
+      <div id="okTxt" style="font-size:14px"></div>
+      <audio id="okOld" controls class="hide" style="width:100%;margin-top:8px"></audio>
+      <button id="tryBetter" style="width:100%;margin-top:8px">🎯 جرّب تعملها أحسن</button>
+    </div>
     <div class="rec"><button id="recBtn" aria-label="ابدأ التسجيل">سجّل</button></div>
     <div class="meter" aria-hidden="true"><span id="lvl"></span></div>
     <div class="timer" id="timer"></div>
@@ -128,6 +135,10 @@ input[type=text],select{width:100%;min-height:48px;border:1px solid var(--line);
     <div class="after hide" id="after">
       <button class="go" id="saveBtn">اللي بعده ←</button>
       <button id="retakeBtn">سجّل تاني</button>
+    </div>
+    <div class="after hide" id="choose">
+      <button class="go" id="useNew">الجديدة أحسن — ابعتها</button>
+      <button id="keepOld">خلّي القديمة</button>
     </div>
     <div class="status" id="status"></div>
     <div class="nav"><button id="prevBtn">→ السابقة</button><button id="skipBtn">فوّت ←</button></div>
@@ -154,6 +165,7 @@ input[type=text],select{width:100%;min-height:48px;border:1px solid var(--line);
     <p class="note">لو فاتح من لينك الفريق، التسجيلات بتتبعت لوحدها. لو لأ، ابعتها واتساب للي بعتلك التطبيق.</p>
     <div class="status" id="listStatus"></div>
     <details style="margin-top:14px"><summary>إعدادات</summary>
+      <button id="changeWho" style="margin:8px 0">غيّر الشخصية</button>
       <p class="note">مسح كل حاجة بيمسح التسجيلات والبيانات من الموبايل ده.</p>
       <button id="wipeBtn">امسح كل التسجيلات</button>
       <span id="wipeConfirm" class="hide"><button id="wipeYes" class="go">أيوه امسح</button> <button id="wipeNo">لأ</button></span>
@@ -230,9 +242,32 @@ const code = () => linkCode || teamCode() || speaker?.code || '';
 let script = {episode: 'HS_E01', characters: [], lines: []};
 const isChar = () => !!speaker?.character;
 const epList = () => [
-  {id: 'intro', text: `أنا ${speaker.character_name}…`, note: 'عرّف نفسك بطريقتك: بتشتغل إيه، وبتحب إيه، وبتقول إيه لما تخسر في البلايستيشن.'},
-  ...script.lines.filter(l => l.who === speaker.character).map(l => ({id: script.episode + '_' + l.scene, text: l.text, note: [l.to && 'بتكلم: ' + l.to, l.mood && 'الإحساس: ' + l.mood, l.note].filter(Boolean).join(' | ')}))];
-const fileName = c => `${c.kind === 'ep' ? (c.item === 'intro' ? 'HS_intro' : c.item) + '_' + c.who : c.kind + '_' + String(c.index).padStart(3, '0')}__${speaker.id}.wav`;
+  {id: 'intro', text: `أنا ${speaker.character_name}…`, note: 'عرّف نفسك بطريقة الشخصية: بتعمل إيه، وبتحب إيه، وإيه الكلمة اللي على طول على لسانك.'},
+  ...script.lines.filter(l => l.who === speaker.character).map(l => ({id: (script.episodes?.[channelOf(l.who)] || script.episode) + '_' + l.scene, text: l.text, note: [l.to && 'بتكلم: ' + l.to, l.mood && 'الإحساس: ' + l.mood, l.note].filter(Boolean).join(' | ')}))];
+// حالة الجمل عند صاحب القناة: معتمدة أو محتاجة تتعاد
+let review = {};
+const channelOf = who => script.characters.find(c => c.id === who)?.channel || 'HS';
+const keyFor = item => (item === 'intro' ? channelOf(speaker.character) + '_intro' : item) + '_' + speaker.character;
+const redoList = () => isChar() ? epList().map((x, i) => review[keyFor(x.id)]?.s === 'redo' ? i : -1).filter(i => i >= 0) : [];
+const showRedo = () => {
+  const n = redoList().length;
+  $('redoBox').classList.toggle('hide', !n);
+  $('redoBox').textContent = n ? `🔁 عندك ${n === 1 ? 'جملة واحدة محتاجة' : n + ' جمل محتاجة'} تتسجل تاني — دوس هنا` : '';
+};
+const goRedo = () => { const l = redoList(); if (!l.length || recording) return; idx.ep = l[0]; setMode('ep'); scrollTo(0, 0); };
+const loadReview = async jump => {
+  if (!isChar() || !code()) return;
+  try {
+    const j = await (await fetch(UPLOAD_URL, {method: 'POST', body: JSON.stringify({code: code(), action: 'status'})})).json();
+    if (!j.ok) return;
+    review = j.review || {}; showRedo();
+    if (recording || current || mode !== 'ep') return;
+    if (jump && redoList().length) idx.ep = redoList()[0];
+    showPrompt();
+  } catch (e) {}
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden && speaker) loadReview(); });
+const fileName = c => `${c.kind === 'ep' ? (c.item === 'intro' ? channelOf(c.who) + '_intro' : c.item) + '_' + c.who : c.kind + '_' + String(c.index).padStart(3, '0')}__${speaker.id}.wav`;
 const send = async c => {
   if (!UPLOAD_URL || !code()) return false;
   const data = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result.split(',')[1]); f.readAsDataURL(new Blob([c.wav])); });
@@ -240,7 +275,8 @@ const send = async c => {
   try {
     const j = await (await fetch(UPLOAD_URL, {method: 'POST', body: JSON.stringify({code: code(), name: fileName(c), data, meta: {...meta, text: c.text, recorded_at: c.ts}})})).json();
     if (!j.ok) return false;
-    c.sent = true; if (clips.get(c.id) === c) await dbPut(c); return true;
+    c.sent = true; if (c.kind === 'ep') { delete review[fileName(c).split('__')[0]]; showRedo(); }
+    if (clips.get(c.id) === c) await dbPut(c); return true;
   } catch (e) { return false; }
 };
 const removeClip = async (c, btn) => {
@@ -320,11 +356,29 @@ const showPrompt = () => {
     $('kindTxt').textContent = i === 0 ? 'التعريف بنفسك' : `مشهد ${it.id.split('_').pop()} (${i} من ${list.length - 1})`;
     $('noteTxt').textContent = it.note + (list.length === 1 ? ' (جمل الحلقة لسه ما نزلتش)' : '');
   }
-  if (clips.has(keyOf())) { const s = document.createElement('span'); s.className = 'done'; s.textContent = clips.get(keyOf()).sent ? 'اتبعتت' : 'اتسجّلت'; $('promptTxt').appendChild(s); }
+  const rv = mode === 'ep' ? review[keyFor(epList()[i].id)] : null;
+  if (rv || clips.has(keyOf())) {
+    const s = document.createElement('span'); s.className = 'done' + (rv?.s === 'redo' ? ' redo' : '');
+    s.textContent = rv?.s === 'redo' ? 'محتاجة تتعاد' : rv?.s === 'ok' ? 'معتمدة ✅' : clips.get(keyOf()).sent ? 'اتبعتت' : 'اتسجّلت';
+    $('promptTxt').appendChild(s);
+  }
+  if (rv?.s === 'redo' && rv.note) $('noteTxt').textContent = 'ملاحظة: ' + rv.note + ' | ' + $('noteTxt').textContent;
   $('prevBtn').disabled = i === 0;
   resetTake();
+  showApproved(rv);
 };
-const resetTake = () => { current = null; $('player').classList.add('hide'); $('after').classList.add('hide'); setStatus(''); $('timer').textContent = ''; };
+// جملة معتمدة: يسمعها، ولو حب يعملها أحسن القديمة مبتتغيرش إلا لو هو اختار
+const approved = () => mode === 'ep' && review[keyFor(epList()[idx.ep].id)]?.s === 'ok';
+const showApproved = rv => {
+  const on = mode === 'ep' && rv?.s === 'ok', old = on ? clips.get(keyOf()) : null;
+  $('okBox').classList.toggle('hide', !on);
+  $('okOld').classList.toggle('hide', !old);
+  if ($('okOld').src) URL.revokeObjectURL($('okOld').src);
+  if (old) $('okOld').src = URL.createObjectURL(new Blob([old.wav], {type: 'audio/wav'})); else $('okOld').removeAttribute('src');
+  $('okTxt').textContent = old ? 'تسجيلك المعتمد ✅ اسمعه، ولو تقدر تعملها أحسن جرّب. القديم مش هيتغيّر إلا لو إنت اخترت.' : 'الجملة دي معتمدة ✅ ولو تقدر تعملها أحسن جرّب.';
+};
+const hideChoice = () => { $('choose').classList.add('hide'); };
+const resetTake = () => { hideChoice(); current = null; $('player').classList.add('hide'); $('after').classList.add('hide'); setStatus(''); $('timer').textContent = ''; };
 const setStatus = (t, cls) => { const s = $('status'); s.textContent = t; s.className = 'status' + (cls ? ' ' + cls : ''); };
 
 const setMode = m => {
@@ -337,15 +391,21 @@ const setMode = m => {
 document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { if (!recording) setMode(b.dataset.mode); }));
 
 // ---------- الموافقة ----------
+const fillForm = () => { $('nick').value = speaker.nick || ''; $('who').value = speaker.character || ''; $('gender').value = speaker.gender || ''; $('ageGroup').value = speaker.age_group || ''; $('region').value = speaker.region || ''; };
 const boot = async () => {
   try { script = await (await fetch('script.json', {cache: 'no-store'})).json(); } catch (e) {}
-  script.characters.forEach(c => $('who').add(new Option(c.name, c.id)));
+  const groups = {};
+  script.characters.forEach(c => {
+    const ch = c.channel || 'HS';
+    if (!groups[ch]) { groups[ch] = document.createElement('optgroup'); groups[ch].label = script.channels?.[ch] || ch; $('who').append(groups[ch]); }
+    groups[ch].append(new Option(c.name, c.id));
+  });
   db = await openDB();
   (await dbAll()).forEach(c => clips.set(c.id, c));
   showProgress();
   if (speaker?.consent_version >= 3) enter();
   else {
-    if (speaker) { $('nick').value = speaker.nick || ''; $('who').value = speaker.character || ''; $('gender').value = speaker.gender || ''; $('ageGroup').value = speaker.age_group || ''; $('region').value = speaker.region || ''; }
+    if (speaker) fillForm();
     $('consent').classList.remove('hide');
   }
 };
@@ -355,7 +415,7 @@ const enter = () => {
   document.querySelectorAll('[data-mode=read],[data-mode=free]').forEach(x => x.classList.toggle('hide', !speaker.consent));
   const open = SENTENCES.findIndex((_, i) => !clips.has('read-' + String(i).padStart(3, '0'))); idx.read = open < 0 ? 0 : open;
   setMode(isChar() ? 'ep' : 'read');
-  flush();
+  flush().then(() => loadReview(true));
 };
 $('startBtn').addEventListener('click', () => {
   const nick = $('nick').value.trim();
@@ -366,6 +426,7 @@ $('startBtn').addEventListener('click', () => {
   if (!who && !$('agree').checked) return void ($('consentErr').textContent = 'لازم توافق على استخدام الصوت علشان تكمّل.');
   speaker = {id: speaker?.id || 'spk-' + Math.random().toString(36).slice(2, 8), nick, character: who, character_name: who ? $('who').selectedOptions[0].text : '', code: $('code').value.trim(), publish_consent: !!who && $('publish').checked, gender: $('gender').value, age_group: $('ageGroup').value, region: $('region').value.trim(), consent: $('agree').checked, consent_version: 3, consent_at: new Date().toISOString(), adult_confirmed: true};
   store.set('sada-speaker', speaker);
+  idx.ep = 0; review = {}; showRedo();
   enter();
 });
 
@@ -432,7 +493,10 @@ const finishRec = async () => {
   else if (pk > 0.98) setStatus('الصوت عالي أوي ومقطّع. بعّد الموبايل شوية وسجّل تاني.', 'bad');
   else if (rms < 0.01) setStatus('الصوت واطي. قرّب الموبايل شوية أو اتكلم أعلى.', 'bad');
   else setStatus('اتحفظ ✅ اسمعه، ولو مش عاجبك دوس «سجّل تاني».', 'good');
-  $('saveBtn').classList.toggle('hide', dur < 1);
+  const trial = approved();
+  $('saveBtn').classList.toggle('hide', trial || dur < 1);
+  $('choose').classList.toggle('hide', !trial || dur < 1);
+  if (trial) { if (dur >= 1) setStatus('دي محاولة جديدة، لسه متبعتتش. اسمع الاتنين واختار.'); return; }
   if (dur >= 1) { await saveClip(); flush(); }
 };
 
@@ -455,14 +519,27 @@ const toWav = (d, sr) => {
   return new Uint8Array(ab);
 };
 
+$('redoBox').addEventListener('click', goRedo);
+$('changeWho').addEventListener('click', () => { fillForm(); $('studio').classList.add('hide'); $('consent').classList.remove('hide'); scrollTo(0, 0); });
 $('recBtn').addEventListener('click', () => recording ? stopRec() : startRec());
 $('retakeBtn').addEventListener('click', () => startRec());
+$('useNew').addEventListener('click', async () => {
+  if (!current) return;
+  delete review[keyFor(epList()[idx.ep].id)];
+  await saveClip(); showPrompt(); flush();
+});
+$('keepOld').addEventListener('click', () => { showPrompt(); setStatus('تمام، القديمة زي ما هي ✅', 'good'); });
+$('tryBetter').addEventListener('click', () => { if (!recording) startRec(); });
 const saveClip = async () => {
   const clip = {id: keyOf(), kind: mode, index: idx[mode], text: listOf()[idx[mode]], wav: current.wav, dur: current.dur, rate: current.rate, peak: current.peak, rms: current.rms, ts: new Date().toISOString(), item: mode === 'ep' ? epList()[idx.ep].id : '', who: speaker.character};
   await dbPut(clip); clips.set(clip.id, clip); showProgress();
 };
 $('saveBtn').addEventListener('click', () => next());
-const next = () => { const list = listOf(); idx[mode] = (idx[mode] + 1) % list.length; showPrompt(); };
+const next = () => {
+  const list = listOf(), redo = mode === 'ep' ? redoList().filter(i => i !== idx.ep) : [];
+  idx[mode] = redo.length ? (redo.find(i => i > idx.ep) ?? redo[0]) : (idx[mode] + 1) % list.length;
+  showPrompt();
+};
 $('skipBtn').addEventListener('click', next);
 $('prevBtn').addEventListener('click', () => { if (idx[mode] > 0) { idx[mode]--; showPrompt(); } });
 
@@ -479,7 +556,8 @@ const drawList = () => {
     const row = document.createElement('div'), t = document.createElement('div'), au = document.createElement('audio');
     row.style.cssText = 'border-top:1px solid var(--line);padding:10px 0';
     const label = c.kind === 'free' ? 'كلام حر: ' : c.kind !== 'ep' ? 'جملة: ' : c.item === 'intro' ? 'التعريف: ' : 'مشهد ' + c.item.split('_').pop() + ': ';
-    t.textContent = (c.sent ? '✅ وصلت | ' : '') + label + c.text; t.style.marginBottom = '6px';
+    const st = c.kind === 'ep' && c.who === speaker.character ? review[keyFor(c.item)]?.s : '';
+    t.textContent = (st === 'redo' ? '🔁 محتاجة تتعاد | ' : st === 'ok' ? '✅ معتمدة | ' : c.sent ? 'وصلت | ' : '') + label + c.text; t.style.marginBottom = '6px';
     au.controls = true; au.style.width = '100%';
     au.src = URL.createObjectURL(new Blob([c.wav], {type: 'audio/wav'}));
     au.onplay = () => box.querySelectorAll('audio').forEach(o => { if (o !== au) o.pause(); });

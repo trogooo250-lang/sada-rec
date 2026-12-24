@@ -3,31 +3,58 @@
  "characters": [
   {
    "id": "samir",
-   "name": "سمير"
+   "name": "سمير",
+   "channel": "HS"
   },
   {
    "id": "bessa",
-   "name": "محمد بسيوني «البسة»"
+   "name": "محمد بسيوني «البسة»",
+   "channel": "HS"
   },
   {
    "id": "ghallab",
-   "name": "محمد غلاب"
+   "name": "محمد غلاب",
+   "channel": "HS"
   },
   {
    "id": "taha",
-   "name": "طه «القمع»"
+   "name": "طه «القمع»",
+   "channel": "HS"
   },
   {
    "id": "tharwat",
-   "name": "ثروت «أبو الثراويت»"
+   "name": "ثروت «أبو الثراويت»",
+   "channel": "HS"
   },
   {
    "id": "mina",
-   "name": "مينا"
+   "name": "مينا",
+   "channel": "HS"
   },
   {
    "id": "haitham",
-   "name": "هيثم"
+   "name": "هيثم",
+   "channel": "HS"
+  },
+  {
+   "id": "saber",
+   "name": "الحاج صابر",
+   "channel": "HS"
+  },
+  {
+   "id": "khalti",
+   "name": "خالتي فادية",
+   "channel": "KH"
+  },
+  {
+   "id": "salma",
+   "name": "سلمى",
+   "channel": "KH"
+  },
+  {
+   "id": "tarek",
+   "name": "طارق الموظف",
+   "channel": "MW"
   }
  ],
  "lines": [
@@ -165,5 +192,13 @@
    "mood": "مستسلم",
    "text": "منك لله يا طه."
   }
- ]
+ ],
+ "channels": {
+  "HS": "قهوة القهوة",
+  "KH": "خالتي اللتاتة",
+  "MW": "يوميات الموظف المطحون"
+ },
+ "episodes": {
+  "HS": "HS_E01"
+ }
 }
