@@ -277,7 +277,8 @@ const charOf = who => script.characters.find(c => c.id === who);
 const chansOf = c => [c?.channel || 'HS', ...(c?.also || [])];
 const activeCh = () => { const l = chansOf(charOf(speaker.character)); return l.includes(speaker.channel) ? speaker.channel : l[0]; };
 // جمل القهوة في lines زي ما هي، وباقي القنوات في more_lines
-const linesOf = ch => ch === 'HS' ? script.lines : script.more_lines?.[ch] || [];
+// record:false = جملة بصوت بديل جاهز، ما تتطلبش من حد يسجلها
+const linesOf = ch => (ch === 'HS' ? script.lines : script.more_lines?.[ch] || []).filter(l => l.record !== false);
 // تعريف القناة التانية ليه معرّف لوحده علشان ما يغطيش تعريف القناة الأساسية
 const introId = () => activeCh() === channelOf(speaker.character) ? 'intro' : activeCh() + '_intro';
 const epList = () => [
