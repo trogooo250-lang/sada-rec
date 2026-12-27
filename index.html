@@ -456,6 +456,23 @@ const boot = async () => {
     $('consent').classList.remove('hide');
   }
 };
+// لو التطبيق كان مفتوح في الخلفية من قبل ما الجمل تتغير: يجيب الجديد لوحده لما يرجعله، من غير ما يقطع تسجيل
+const refreshScript = async () => {
+  if (document.hidden || !db) return;
+  try {
+    const res = await fetch('script.json', {cache: 'no-store'}); if (!res.ok) return;
+    const fresh = await res.json();
+    if (recording || current || S?.on || JSON.stringify(fresh) === JSON.stringify(script)) return;
+    const was = isChar() ? epList()[idx.ep]?.id : '';
+    script = fresh; store.set('sada-script', script);
+    if (!isChar()) return;
+    idx.ep = Math.max(0, epList().findIndex(x => x.id === was));
+    if (mode === 'ep' && !$('studio').classList.contains('hide')) setMode('ep');
+    loadReview();
+  } catch (e) {}
+};
+document.addEventListener('visibilitychange', refreshScript);
+addEventListener('pageshow', e => { if (e.persisted) refreshScript(); });
 // ---------- القعدة: تسجيل طويل على الطبيعة، كل دقيقة تتبعت لوحدها ----------
 let sessPick = false, S = null, sdb = null, sBusy = false;
 const sOpen = () => new Promise(res => { try { const q = indexedDB.open('sada-sess', 1); q.onupgradeneeded = () => q.result.createObjectStore('parts', {keyPath: 'name'}); q.onsuccess = () => res(q.result); q.onerror = () => res(null); } catch (e) { res(null); } });
