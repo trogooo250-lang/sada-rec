@@ -281,8 +281,10 @@ const activeCh = () => { const l = chansOf(charOf(speaker.character)); return l.
 const linesOf = ch => (ch === 'HS' ? script.lines : script.more_lines?.[ch] || []).filter(l => l.record !== false);
 // تعريف القناة التانية ليه معرّف لوحده علشان ما يغطيش تعريف القناة الأساسية
 const introId = () => activeCh() === channelOf(speaker.character) ? 'intro' : activeCh() + '_intro';
+// شخصية بيسجلها طفل: ولي الأمر هو اللي بيوافق، ومفيش تعريف ولا تدريب ولا قعدة
+const isKid = who => !!charOf(who)?.guardian;
 const epList = () => [
-  {id: introId(), text: `أنا ${speaker.character_name}…`, note: 'عرّف نفسك بطريقة الشخصية: بتعمل إيه، وبتحب إيه، وإيه الكلمة اللي على طول على لسانك.'},
+  ...isKid(speaker.character) ? [] : [{id: introId(), text: `أنا ${speaker.character_name}…`, note: 'عرّف نفسك بطريقة الشخصية: بتعمل إيه، وبتحب إيه، وإيه الكلمة اللي على طول على لسانك.'}],
   ...linesOf(activeCh()).filter(l => l.who === speaker.character).map(l => ({id: (script.episodes?.[activeCh()] || script.episode) + '_' + l.scene, text: l.text, note: [l.to && (activeCh() === 'HS' ? 'بتكلم: ' : 'الكلام موجّه: ') + l.to, l.mood && 'الإحساس: ' + l.mood, l.note].filter(Boolean).join(' | ')}))];
 // حالة الجمل عند صاحب القناة: معتمدة أو محتاجة تتعاد
 let review = {};
@@ -312,7 +314,9 @@ const fileName = c => `${c.kind === 'ep' ? (c.item === 'intro' ? channelOf(c.who
 const send = async c => {
   if (!UPLOAD_URL || !code()) return false;
   const data = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result.split(',')[1]); f.readAsDataURL(new Blob([c.wav])); });
-  const {code: _old, ...meta} = speaker;
+  const {code: _old, ...own} = speaker;
+  // تسجيل طفل: ما يتبعتش معاه بيانات صاحب الموبايل، وعمره ما يدخل التدريب
+  const meta = isKid(c.who) ? {id: speaker.id, character: c.who, channel: channelOf(c.who), consent: false, guardian_consent: speaker.guardians?.[c.who] || null} : own;
   try {
     const j = await (await fetch(UPLOAD_URL, {method: 'POST', body: JSON.stringify({code: code(), name: fileName(c), data, meta: {...meta, text: c.text, recorded_at: c.ts}})})).json();
     if (!j.ok) return false;
@@ -608,11 +612,12 @@ const showPick = async () => {
   $('studio').classList.add('hide'); $('consent').classList.add('hide'); $('pick').classList.remove('hide');
   $('sess').classList.add('hide');
   $('pickTrain').classList.toggle('hide', !speaker.consent || sessPick);
+  const fits = c => !(sessPick && c.guardian);
   $('pickSess').textContent = sessPick ? '→ رجوع لتسجيل الاسكريبت' : '🛋 إحنا قاعدين مع بعض — سجّل القعدة';
   $('pickNote').textContent = sessPick ? 'إنت مين في القعدة؟ دوس على اسمك.' : 'دوس على الشخصية، هيجيلك الكلام بتاعها. ممكن تختار أي شخصية.';
   const box = $('pickList');
   box.textContent = '';
-  byChannel().forEach(([ch, chars]) => {
+  byChannel().map(([ch, l]) => [ch, l.filter(fits)]).filter(x => x[1].length).forEach(([ch, chars]) => {
     const h = document.createElement('h3'); h.textContent = script.channels?.[ch] || ch; h.style.cssText = 'margin:16px 0 8px;font-size:17px';
     const grid = document.createElement('div'); grid.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px';
     box.append(h, grid);
@@ -633,16 +638,25 @@ const showPick = async () => {
     box.querySelectorAll('button[data-who]').forEach(b => { const n = count[b.dataset.ch + '_' + b.dataset.who]; if (n && !b.textContent.includes('🔁')) b.textContent += ` 🔁 ${n}`; });
   } catch (e) {}
 };
+const askGuardian = c => {
+  const name = (prompt(`الجزء ده لأم أو أبو البنت اللي هتسجل «${c.name}».\n\nصوتها هيتسجل ويتبعت لصاحب الفيلم على Google Drive، وهيتحط في فيلم الكرتون، والفيلم ممكن يتنشر على يوتيوب. الصوت مش هيدخل في تدريب أي موديل. ومن حقك تطلب مسحه في أي وقت.\n\nلو موافق أو موافقة، اكتب اسمك:`) || '').trim();
+  if (!name || !confirm(`أنا ${name}، ولي أمر البنت، وعندي 18 سنة أو أكتر، وموجود معاها دلوقتي، وموافق على تسجيل صوتها ونشره مع شخصية «${c.name}».`)) return null;
+  return {name, at: new Date().toISOString(), version: 1};
+};
 const choose = (c, ch) => {
   // موافقة النشر لكل شخصية في كل قناة
   const consentKey = (id, chan) => !chan || chan === channelOf(id) ? id : id + '@' + chan;
   const ok = speaker.publish_for || (speaker.publish_consent && speaker.character ? [consentKey(speaker.character, speaker.channel)] : []);
   const want = c ? consentKey(c.id, ch) : '';
-  if (c && !ok.includes(want)) {
+  const guardians = {...speaker.guardians};
+  if (c?.guardian && !guardians[c.id]) {
+    const g = askGuardian(c); if (!g) return;
+    guardians[c.id] = g;
+  } else if (c && !c.guardian && !ok.includes(want)) {
     if (!confirm(`صوتك اللي هتسجله هنا هيتنشر في القناة مع شخصية «${c.name}» في «${script.channels?.[ch] || ch}». موافق؟`)) return;
     ok.push(want);
   }
-  speaker = {...speaker, character: c ? c.id : '', channel: c ? ch : '', character_name: c ? c.name : '', publish_for: ok, publish_consent: !!c};
+  speaker = {...speaker, character: c ? c.id : '', channel: c ? ch : '', character_name: c ? c.name : '', publish_for: ok, publish_consent: !!c, guardians};
   store.set('sada-speaker', speaker);
   idx.ep = 0; review = {}; showRedo();
   if (sessPick && c) openSess(); else enter();
@@ -651,20 +665,29 @@ const enter = () => {
   $('consent').classList.add('hide'); $('pick').classList.add('hide'); $('studio').classList.remove('hide');
   $('whoBtn').textContent = isChar() ? `🎭 بتسجل: ${speaker.character_name} — غيّر` : '🎭 اختار شخصية تسجلها';
   document.querySelector('[data-mode=ep]').classList.toggle('hide', !isChar());
-  document.querySelectorAll('[data-mode=read],[data-mode=free]').forEach(x => x.classList.toggle('hide', !speaker.consent));
+  document.querySelectorAll('[data-mode=read],[data-mode=free]').forEach(x => x.classList.toggle('hide', !speaker.consent || isKid(speaker.character)));
   const open = SENTENCES.findIndex((_, i) => !clips.has('read-' + String(i).padStart(3, '0'))); idx.read = open < 0 ? 0 : open;
   goOpen();
   setMode(isChar() ? 'ep' : 'read');
   flush().then(() => loadReview(true));
 };
+const kidForm = () => { const k = isKid($('who').value);
+  document.querySelector('label[for=nick]').textContent = k ? 'اسم الأم أو الأب' : 'اسمك أو اسم الشهرة';
+  document.querySelector('label[for=adult]').textContent = k ? 'أنا الأم أو الأب، وعندي 18 سنة أو أكتر' : 'أنا عندي 18 سنة أو أكتر';
+  ['gender', 'ageGroup', 'region'].forEach(i => { $(i).classList.toggle('hide', k); document.querySelector(`label[for=${i}]`).classList.toggle('hide', k); });
+  ['agree', 'publish'].forEach(i => $(i).parentElement.classList.toggle('hide', k)); };
+$('who').addEventListener('change', kidForm);
 $('startBtn').addEventListener('click', () => {
   const nick = $('nick').value.trim();
   if (!nick) return void ($('consentErr').textContent = 'اكتب اسمك الأول.');
+  const kid = isKid($('who').value), kidChar = charOf($('who').value);
   if (!$('adult').checked) return void ($('consentErr').textContent = 'التطبيق ده للي عندهم 18 سنة أو أكتر بس.');
   const who = $('who').value;
-  if (who && !$('publish').checked) return void ($('consentErr').textContent = 'علشان تسجل دور في القناة لازم توافق على النشر.');
+  let guardian = null;
+  if (kid && !(guardian = speaker?.guardians?.[who] || askGuardian(kidChar))) return void ($('consentErr').textContent = 'لازم الأم أو الأب يوافقوا الأول.');
+  if (who && !kid && !$('publish').checked) return void ($('consentErr').textContent = 'علشان تسجل دور في القناة لازم توافق على النشر.');
   if (!who && !$('agree').checked) return void ($('consentErr').textContent = 'لازم توافق على استخدام الصوت علشان تكمّل.');
-  speaker = {id: speaker?.id || 'spk-' + Math.random().toString(36).slice(2, 8), nick, character: who, channel: who ? $('who').selectedOptions[0].dataset.ch : '', character_name: who ? $('who').selectedOptions[0].text : '', code: $('code').value.trim(), publish_consent: !!who && $('publish').checked, gender: $('gender').value, age_group: $('ageGroup').value, region: $('region').value.trim(), consent: $('agree').checked, consent_version: 3, consent_at: new Date().toISOString(), adult_confirmed: true};
+  speaker = {id: speaker?.id || 'spk-' + Math.random().toString(36).slice(2, 8), nick, character: who, channel: who ? $('who').selectedOptions[0].dataset.ch : '', character_name: who ? $('who').selectedOptions[0].text : '', code: $('code').value.trim(), publish_consent: !!who && $('publish').checked, publish_for: speaker?.publish_for, guardians: {...speaker?.guardians, ...(guardian ? {[who]: guardian} : {})}, gender: $('gender').value, age_group: $('ageGroup').value, region: $('region').value.trim(), consent: !kid && $('agree').checked, consent_version: 3, consent_at: new Date().toISOString(), adult_confirmed: true};
   store.set('sada-speaker', speaker);
   idx.ep = 0; review = {}; showRedo();
   enter();
