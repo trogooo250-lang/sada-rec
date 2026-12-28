@@ -303,7 +303,7 @@ const loadReview = async jump => {
     if (!j.ok) return;
     review = j.review || {}; showRedo();
     if (recording || current || mode !== 'ep') return;
-    if (jump && redoList().length) idx.ep = redoList()[0];
+    if (jump && redoList().length) idx.ep = redoList()[0]; else if (jump) goOpen();
     showPrompt();
   } catch (e) {}
 };
@@ -387,6 +387,16 @@ const showProgress = () => {
 const keyOf = () => mode === 'ep' ? `ep-${speaker.character}-${epList()[idx.ep].id}` : mode + '-' + String(idx[mode]).padStart(3, '0');
 const listOf = () => mode === 'ep' ? epList().map(x => x.text) : mode === 'read' ? SENTENCES : TOPICS;
 
+// جملة خلصت: معتمدة، أو متسجلة على الموبايل بنفس كلامها الحالي، ومش مطلوب إعادتها
+const lineDone = i => {
+  const it = epList()[i], s = review[keyFor(it.id)]?.s;
+  const c = clips.get(`ep-${speaker.character}-${it.id}`), same = !!c && (i === 0 || c.text === it.text);
+  return s === 'redo' ? false : s === 'ok' ? !c || same : same;
+};
+const openLines = () => isChar() ? epList().map((_, i) => i).filter(i => !lineDone(i)) : [];
+// يقف على أول جملة لسه ما خلصتش، ولو كله خلص يفضل مكانه
+const goOpen = () => { const l = openLines(); if (l.length && lineDone(idx.ep)) idx.ep = l.find(i => i > idx.ep) ?? l[0]; };
+
 const showPrompt = () => {
   const list = listOf(), i = idx[mode];
   $('kindTxt').textContent = mode === 'read' ? `جملة ${i + 1} من ${list.length} — اقراها بصوت عالي` : `موضوع ${i + 1} من ${list.length} — اتكلم دقيقة أو اتنين على راحتك`;
@@ -394,7 +404,8 @@ const showPrompt = () => {
   $('noteTxt').textContent = '';
   if (mode === 'ep') {
     const it = epList()[i];
-    $('kindTxt').textContent = i === 0 ? 'التعريف بنفسك' : `مشهد ${it.id.split('_').pop()} (${i} من ${list.length - 1})`;
+    const left = openLines().length;
+    $('kindTxt').textContent = (i === 0 ? 'التعريف بنفسك' : `مشهد ${it.id.split('_').pop()}`) + (left ? ` — باقي لك ${left}` : ' — خلصت كل جملك ✅ شكراً جداً!');
     $('noteTxt').textContent = it.note + (list.length === 1 ? ' (جمل الحلقة لسه ما نزلتش)' : '');
   }
   const rv = mode === 'ep' ? review[keyFor(epList()[i].id)] : null;
@@ -466,7 +477,7 @@ const refreshScript = async () => {
     const was = isChar() ? epList()[idx.ep]?.id : '';
     script = fresh; store.set('sada-script', script);
     if (!isChar()) return;
-    idx.ep = Math.max(0, epList().findIndex(x => x.id === was));
+    idx.ep = Math.max(0, epList().findIndex(x => x.id === was)); goOpen();
     if (mode === 'ep' && !$('studio').classList.contains('hide')) setMode('ep');
     loadReview();
   } catch (e) {}
@@ -642,6 +653,7 @@ const enter = () => {
   document.querySelector('[data-mode=ep]').classList.toggle('hide', !isChar());
   document.querySelectorAll('[data-mode=read],[data-mode=free]').forEach(x => x.classList.toggle('hide', !speaker.consent));
   const open = SENTENCES.findIndex((_, i) => !clips.has('read-' + String(i).padStart(3, '0'))); idx.read = open < 0 ? 0 : open;
+  goOpen();
   setMode(isChar() ? 'ep' : 'read');
   flush().then(() => loadReview(true));
 };
@@ -767,7 +779,10 @@ const saveClip = async () => {
 $('saveBtn').addEventListener('click', () => next());
 const next = () => {
   const list = listOf(), redo = mode === 'ep' ? redoList().filter(i => i !== idx.ep) : [];
-  idx[mode] = redo.length ? (redo.find(i => i > idx.ep) ?? redo[0]) : (idx[mode] + 1) % list.length;
+  const open = mode === 'ep' ? openLines().filter(i => i !== idx.ep) : [], todo = redo.length ? redo : open;
+  // في الحلقة: يعدّي اللي خلص. لو مفيش غير الجملة دي يفضل عليها
+  if (mode !== 'ep') idx[mode] = (idx[mode] + 1) % list.length;
+  else if (todo.length) idx.ep = todo.find(i => i > idx.ep) ?? todo[0];
   showPrompt();
 };
 $('skipBtn').addEventListener('click', next);
