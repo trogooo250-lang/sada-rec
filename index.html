@@ -93,7 +93,7 @@ input[type=text],select{width:100%;min-height:48px;border:1px solid var(--line);
 .modes{display:flex;gap:8px;margin-bottom:16px;overflow-x:auto}
 .modes button{flex:none}
 .modes button[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
-.prompt{font-size:clamp(24px,6.4vw,34px);font-weight:700;line-height:1.6;min-height:3.2em;margin:8px 0 4px}
+.prompt{white-space:pre-line;font-size:clamp(24px,6.4vw,34px);font-weight:700;line-height:1.6;min-height:3.2em;margin:8px 0 4px}
 .kind{font-size:13px;color:var(--mute)}
 .rec{display:grid;place-items:center;margin:18px 0 6px}
 #recBtn{width:96px;height:96px;border-radius:50%;background:var(--red);border:0;color:#fff;font-size:15px;font-weight:700;box-shadow:0 0 0 0 #e8251a66;transition:box-shadow .2s}
@@ -152,6 +152,7 @@ input[type=text],select{width:100%;min-height:48px;border:1px solid var(--line);
 
   <div class="card" id="recCard">
     <div class="kind" id="kindTxt"></div>
+    <div id="whyBox" class="hide" style="margin-top:8px;border:2px solid var(--red);border-radius:12px;padding:8px 12px;font-size:15px;font-weight:700"></div>
     <div class="prompt" id="promptTxt"></div>
     <div class="tips" id="noteTxt"></div>
     <div id="okBox" class="hide" style="margin-top:12px;border:2px solid var(--ok);border-radius:12px;padding:10px 12px">
@@ -290,17 +291,22 @@ const isIntro = i => i === 0 && !noIntro(speaker.character);
 const noticeOk = ch => !script.channel_notice?.[ch] || confirm(script.channel_notice[ch]);
 const epList = () => [
   ...noIntro(speaker.character) ? [] : [{id: introId(), text: `أنا ${speaker.character_name}…`, note: 'عرّف نفسك بطريقة الشخصية: بتعمل إيه، وبتحب إيه، وإيه الكلمة اللي على طول على لسانك.'}],
-  ...linesOf(activeCh()).filter(l => l.who === speaker.character).map(l => ({id: (script.episodes?.[activeCh()] || script.episode) + '_' + l.scene, text: l.text, note: [l.to && (activeCh() === 'HS' ? 'بتكلم: ' : 'الكلام موجّه: ') + l.to, l.mood && 'الإحساس: ' + l.mood, l.note].filter(Boolean).join(' | ')}))];
+  ...linesOf(activeCh()).filter(l => l.who === speaker.character).map(l => ({id: (script.episodes?.[activeCh()] || script.episode) + '_' + l.scene, text: l.text, note: [l.to && (activeCh() === 'HS' ? 'بتكلم: ' : 'الكلام موجّه: ') + l.to, l.mood && 'الإحساس: ' + l.mood, l.note].filter(Boolean).join(' | '), redo: l.redo}))];
 // حالة الجمل عند صاحب القناة: معتمدة أو محتاجة تتعاد
 let review = {};
 // شخصيات اتشالت: تسجيلاتها القديمة اللي لسه على الموبايل تفضل على قناتها
 const channelOf = who => charOf(who)?.channel || (who === 'khalti' || who === 'salma' ? 'KH' : 'HS');
 const keyFor = item => (item === 'intro' ? channelOf(speaker.character) + '_intro' : item) + '_' + speaker.character;
-const redoList = () => isChar() ? epList().map((x, i) => review[keyFor(x.id)]?.s === 'redo' ? i : -1).filter(i => i >= 0) : [];
+// طلب إعادة مكتوب في script.json: {at, note}. بيخلص لوحده أول ما يسجل الجملة بعد وقت الطلب
+const stateOf = it => {
+  const c = it?.redo && clips.get(`ep-${speaker.character}-${it.id}`);
+  return it?.redo && !(c && c.ts > it.redo.at) ? {s: 'redo', note: it.redo.note} : review[keyFor(it?.id)];
+};
+const redoList = () => isChar() ? epList().map((x, i) => stateOf(x)?.s === 'redo' ? i : -1).filter(i => i >= 0) : [];
 const showRedo = () => {
   const n = redoList().length;
   $('redoBox').classList.toggle('hide', !n);
-  $('redoBox').textContent = n ? `🔁 عندك ${n === 1 ? 'جملة واحدة محتاجة' : n + ' جمل محتاجة'} تتسجل تاني — دوس هنا` : '';
+  $('redoBox').textContent = n ? `🔁 عندك ${n === 1 ? 'جملة واحدة محتاجة' : n + ' جمل محتاجة'} تتسجل تاني — دوس هنا وهجيبهملك ورا بعض` : '';
 };
 const goRedo = () => { const l = redoList(); if (!l.length || recording) return; idx.ep = l[0]; setMode('ep'); scrollTo(0, 0); };
 const loadReview = async jump => {
@@ -398,7 +404,7 @@ const listOf = () => mode === 'ep' ? epList().map(x => x.text) : mode === 'read'
 
 // جملة خلصت: معتمدة، أو متسجلة على الموبايل بنفس كلامها الحالي، ومش مطلوب إعادتها
 const lineDone = i => {
-  const it = epList()[i], s = review[keyFor(it.id)]?.s;
+  const it = epList()[i], s = stateOf(it)?.s;
   const c = clips.get(`ep-${speaker.character}-${it.id}`), same = !!c && (isIntro(i) || c.text === it.text);
   return s === 'redo' ? false : s === 'ok' ? !c || same : same;
 };
@@ -409,7 +415,7 @@ const goOpen = () => { const l = openLines(); if (l.length && lineDone(idx.ep)) 
 const showPrompt = () => {
   const list = listOf(), i = idx[mode];
   $('kindTxt').textContent = mode === 'read' ? `جملة ${i + 1} من ${list.length} — اقراها بصوت عالي` : `موضوع ${i + 1} من ${list.length} — اتكلم دقيقة أو اتنين على راحتك`;
-  $('promptTxt').textContent = list[i];
+  $('promptTxt').textContent = list[i].replace(/ (?=اختيار (?:أ|به|ج): )/g, '\n');
   $('noteTxt').textContent = '';
   if (mode === 'ep') {
     const it = epList()[i];
@@ -417,7 +423,7 @@ const showPrompt = () => {
     $('kindTxt').textContent = (isIntro(i) ? 'التعريف بنفسك' : `مشهد ${it.id.split('_').pop()}`) + (left ? ` — باقي لك ${left}` : ' — خلصت كل جملك ✅ شكراً جداً!');
     $('noteTxt').textContent = it.note + (list.length === 1 ? ' (جمل الحلقة لسه ما نزلتش)' : '');
   }
-  const rv = mode === 'ep' ? review[keyFor(epList()[i].id)] : null;
+  const rv = mode === 'ep' ? stateOf(epList()[i]) : null;
   // تسجيل قديم على الموبايل لجملة اتغير كلامها ما يتحسبش إنها اتسجلت
   const mine = clips.get(keyOf()), has = mine && (mode !== 'ep' || isIntro(i) || mine.text === list[i]);
   if (rv || has) {
@@ -425,13 +431,17 @@ const showPrompt = () => {
     s.textContent = rv?.s === 'redo' ? 'محتاجة تتعاد' : rv?.s === 'ok' ? 'معتمدة ✅' : mine?.sent ? 'اتبعتت' : 'اتسجّلت';
     $('promptTxt').appendChild(s);
   }
-  if (rv?.s === 'redo' && rv.note) $('noteTxt').textContent = 'ملاحظة: ' + rv.note + ' | ' + $('noteTxt').textContent;
+  $('whyBox').classList.toggle('hide', rv?.s !== 'redo');
+  if (rv?.s === 'redo') {
+    $('kindTxt').textContent = `🔁 إعادة — باقي ${redoList().length}`;
+    $('whyBox').textContent = 'السبب: ' + (rv.note || 'سجّل الجملة دي من جديد.');
+  }
   $('prevBtn').disabled = i === 0;
   resetTake();
   showApproved(rv);
 };
 // جملة معتمدة: يسمعها، ولو حب يعملها أحسن القديمة مبتتغيرش إلا لو هو اختار
-const approved = () => mode === 'ep' && review[keyFor(epList()[idx.ep].id)]?.s === 'ok';
+const approved = () => mode === 'ep' && stateOf(epList()[idx.ep])?.s === 'ok';
 const showApproved = rv => {
   const on = mode === 'ep' && rv?.s === 'ok', old = on ? clips.get(keyOf()) : null;
   $('okBox').classList.toggle('hide', !on);
@@ -672,7 +682,9 @@ const enter = () => {
   document.querySelector('[data-mode=ep]').classList.toggle('hide', !isChar());
   document.querySelectorAll('[data-mode=read],[data-mode=free]').forEach(x => x.classList.toggle('hide', !speaker.consent || isKid(speaker.character)));
   const open = SENTENCES.findIndex((_, i) => !clips.has('read-' + String(i).padStart(3, '0'))); idx.read = open < 0 ? 0 : open;
-  goOpen();
+  // الإعادات الأول، وبعدها اللي لسه ما اتسجلش
+  const redo = redoList(); if (redo.length) idx.ep = redo[0]; else goOpen();
+  showRedo();
   setMode(isChar() ? 'ep' : 'read');
   flush().then(() => loadReview(true));
 };
@@ -830,7 +842,7 @@ const drawList = () => {
     const row = document.createElement('div'), t = document.createElement('div'), au = document.createElement('audio');
     row.style.cssText = 'border-top:1px solid var(--line);padding:10px 0';
     const label = c.kind === 'free' ? 'كلام حر: ' : c.kind !== 'ep' ? 'جملة: ' : c.item.endsWith('intro') ? 'التعريف: ' : 'مشهد ' + c.item.split('_').pop() + ': ';
-    const st = c.kind === 'ep' && c.who === speaker.character ? review[keyFor(c.item)]?.s : '';
+    const st = c.kind === 'ep' && c.who === speaker.character ? stateOf(epList().find(x => x.id === c.item) || {id: c.item})?.s : '';
     t.textContent = (st === 'redo' ? '🔁 محتاجة تتعاد | ' : st === 'ok' ? '✅ معتمدة | ' : c.sent ? 'وصلت | ' : '') + label + c.text; t.style.marginBottom = '6px';
     au.controls = true; au.style.width = '100%';
     au.src = URL.createObjectURL(new Blob([c.wav], {type: 'audio/wav'}));
