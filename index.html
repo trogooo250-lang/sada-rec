@@ -283,8 +283,13 @@ const linesOf = ch => (ch === 'HS' ? script.lines : script.more_lines?.[ch] || [
 const introId = () => activeCh() === channelOf(speaker.character) ? 'intro' : activeCh() + '_intro';
 // شخصية بيسجلها طفل: ولي الأمر هو اللي بيوافق، ومفيش تعريف ولا تدريب ولا قعدة
 const isKid = who => !!charOf(who)?.guardian;
+// شخصية بتسجل شرح بس (زي مدرّسة فصل نور): مفيش تعريف بالنفس
+const noIntro = who => isKid(who) || !!charOf(who)?.no_intro;
+const isIntro = i => i === 0 && !noIntro(speaker.character);
+// قناة ليها استخدام مختلف للصوت: لازم موافقة صريحة عليه
+const noticeOk = ch => !script.channel_notice?.[ch] || confirm(script.channel_notice[ch]);
 const epList = () => [
-  ...isKid(speaker.character) ? [] : [{id: introId(), text: `أنا ${speaker.character_name}…`, note: 'عرّف نفسك بطريقة الشخصية: بتعمل إيه، وبتحب إيه، وإيه الكلمة اللي على طول على لسانك.'}],
+  ...noIntro(speaker.character) ? [] : [{id: introId(), text: `أنا ${speaker.character_name}…`, note: 'عرّف نفسك بطريقة الشخصية: بتعمل إيه، وبتحب إيه، وإيه الكلمة اللي على طول على لسانك.'}],
   ...linesOf(activeCh()).filter(l => l.who === speaker.character).map(l => ({id: (script.episodes?.[activeCh()] || script.episode) + '_' + l.scene, text: l.text, note: [l.to && (activeCh() === 'HS' ? 'بتكلم: ' : 'الكلام موجّه: ') + l.to, l.mood && 'الإحساس: ' + l.mood, l.note].filter(Boolean).join(' | ')}))];
 // حالة الجمل عند صاحب القناة: معتمدة أو محتاجة تتعاد
 let review = {};
@@ -394,7 +399,7 @@ const listOf = () => mode === 'ep' ? epList().map(x => x.text) : mode === 'read'
 // جملة خلصت: معتمدة، أو متسجلة على الموبايل بنفس كلامها الحالي، ومش مطلوب إعادتها
 const lineDone = i => {
   const it = epList()[i], s = review[keyFor(it.id)]?.s;
-  const c = clips.get(`ep-${speaker.character}-${it.id}`), same = !!c && (i === 0 || c.text === it.text);
+  const c = clips.get(`ep-${speaker.character}-${it.id}`), same = !!c && (isIntro(i) || c.text === it.text);
   return s === 'redo' ? false : s === 'ok' ? !c || same : same;
 };
 const openLines = () => isChar() ? epList().map((_, i) => i).filter(i => !lineDone(i)) : [];
@@ -409,12 +414,12 @@ const showPrompt = () => {
   if (mode === 'ep') {
     const it = epList()[i];
     const left = openLines().length;
-    $('kindTxt').textContent = (i === 0 ? 'التعريف بنفسك' : `مشهد ${it.id.split('_').pop()}`) + (left ? ` — باقي لك ${left}` : ' — خلصت كل جملك ✅ شكراً جداً!');
+    $('kindTxt').textContent = (isIntro(i) ? 'التعريف بنفسك' : `مشهد ${it.id.split('_').pop()}`) + (left ? ` — باقي لك ${left}` : ' — خلصت كل جملك ✅ شكراً جداً!');
     $('noteTxt').textContent = it.note + (list.length === 1 ? ' (جمل الحلقة لسه ما نزلتش)' : '');
   }
   const rv = mode === 'ep' ? review[keyFor(epList()[i].id)] : null;
   // تسجيل قديم على الموبايل لجملة اتغير كلامها ما يتحسبش إنها اتسجلت
-  const mine = clips.get(keyOf()), has = mine && (mode !== 'ep' || i === 0 || mine.text === list[i]);
+  const mine = clips.get(keyOf()), has = mine && (mode !== 'ep' || isIntro(i) || mine.text === list[i]);
   if (rv || has) {
     const s = document.createElement('span'); s.className = 'done' + (rv?.s === 'redo' ? ' redo' : '');
     s.textContent = rv?.s === 'redo' ? 'محتاجة تتعاد' : rv?.s === 'ok' ? 'معتمدة ✅' : mine?.sent ? 'اتبعتت' : 'اتسجّلت';
@@ -653,7 +658,7 @@ const choose = (c, ch) => {
     const g = askGuardian(c); if (!g) return;
     guardians[c.id] = g;
   } else if (c && !c.guardian && !ok.includes(want)) {
-    if (!confirm(`صوتك اللي هتسجله هنا هيتنشر في القناة مع شخصية «${c.name}» في «${script.channels?.[ch] || ch}». موافق؟`)) return;
+    if (script.channel_notice?.[ch] ? !noticeOk(ch) : !confirm(`صوتك اللي هتسجله هنا هيتنشر في القناة مع شخصية «${c.name}» في «${script.channels?.[ch] || ch}». موافق؟`)) return;
     ok.push(want);
   }
   speaker = {...speaker, character: c ? c.id : '', channel: c ? ch : '', character_name: c ? c.name : '', publish_for: ok, publish_consent: !!c, guardians};
@@ -686,6 +691,7 @@ $('startBtn').addEventListener('click', () => {
   let guardian = null;
   if (kid && !(guardian = speaker?.guardians?.[who] || askGuardian(kidChar))) return void ($('consentErr').textContent = 'لازم الأم أو الأب يوافقوا الأول.');
   if (who && !kid && !$('publish').checked) return void ($('consentErr').textContent = 'علشان تسجل دور في القناة لازم توافق على النشر.');
+  if (who && !kid && !noticeOk($('who').selectedOptions[0].dataset.ch)) return void ($('consentErr').textContent = 'محتاجين موافقتك على استخدام الصوت علشان تسجل الدور ده.');
   if (!who && !$('agree').checked) return void ($('consentErr').textContent = 'لازم توافق على استخدام الصوت علشان تكمّل.');
   speaker = {id: speaker?.id || 'spk-' + Math.random().toString(36).slice(2, 8), nick, character: who, channel: who ? $('who').selectedOptions[0].dataset.ch : '', character_name: who ? $('who').selectedOptions[0].text : '', code: $('code').value.trim(), publish_consent: !!who && $('publish').checked, publish_for: speaker?.publish_for, guardians: {...speaker?.guardians, ...(guardian ? {[who]: guardian} : {})}, gender: $('gender').value, age_group: $('ageGroup').value, region: $('region').value.trim(), consent: !kid && $('agree').checked, consent_version: 3, consent_at: new Date().toISOString(), adult_confirmed: true};
   store.set('sada-speaker', speaker);
